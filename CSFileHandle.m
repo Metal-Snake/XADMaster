@@ -203,7 +203,9 @@ NSString *CSFileErrorException=@"CSFileErrorException";
 
 -(int)readAtMost:(int)num toBuffer:(void *)buffer
 {
-	if(num==0) return 0;
+	// [Xee] Lengths come from the files. A negative one was taken for a huge one, and more was written
+	// than the buffer can hold.
+	if(num<=0) return 0;
 	int n;
 	[multilock lock];
 	@try

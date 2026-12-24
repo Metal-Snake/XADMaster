@@ -171,7 +171,7 @@
 		off_t remaining=streamlength-streampos;
 		if(remaining<(off_t)num) num=(int)remaining;
 	}
-	if(!num) return 0;
+	if(num<=0) return 0; // [Xee]
 
 	int offs=0;
 	if(nextstreambyte>=0)

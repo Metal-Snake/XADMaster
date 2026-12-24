@@ -106,6 +106,7 @@ int CSInputNextSymbolUsingCode(CSInputBuffer *buf,XADPrefixCode *code)
 
 int CSInputNextSymbolUsingCodeLE(CSInputBuffer *buf,XADPrefixCode *code)
 {
+    if (!code) [NSException raise:XADInvalidPrefixCodeException format:@"Invalid prefix code"];
 	if(!code->table2) [code _makeTableLE];
 
 	int bits=CSInputPeekBitStringLE(buf,code->tablesize);

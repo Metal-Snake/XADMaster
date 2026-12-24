@@ -20,6 +20,11 @@
  */
 #import "XADPath.h"
 #import "XADPlatform.h"
+#import "XADException.h"
+
+// [Xee] Paths are chains of parents which are walked and released recursively, so a path with
+// hundreds of thousands of components overflowed the stack. No system can use one that long.
+static const int MaximumPathDepth=1024;
 
 static BOOL IsSeparator(char c,const char *separators);
 static BOOL NextComponent(const char *bytes,int length,int *start,int *end,NSString *encoding,const char *separators);
@@ -160,7 +165,16 @@ separators:(const char *)pathseparators
 	if((self=[super init]))
 	{
 		if(!parentpath || [parentpath isEmpty]) parent=nil;
-		else parent=[parentpath retain];
+		else
+		{
+			if(parentpath->chaindepth>=MaximumPathDepth)
+			{
+				[self release];
+				[XADException raiseIllegalDataException];
+			}
+			parent=[parentpath retain];
+			chaindepth=parent->chaindepth+1;
+		}
 
 		cachedcanonicalcomponents=nil;
 		cachedencoding=nil;

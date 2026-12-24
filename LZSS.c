@@ -25,12 +25,11 @@
 
 bool InitializeLZSS(LZSS *self,size_t windowsize)
 {
-	self->window=malloc(windowsize);
+	self->window=calloc(1,windowsize);
+	self->position=0;
 	if(!self->window) return false;
 
 	self->mask=windowsize-1; // Assume windows are power-of-two sized!
-
-	RestartLZSS(self);
 
 	return true;
 }
@@ -42,7 +41,13 @@ void CleanupLZSS(LZSS *self)
 
 void RestartLZSS(LZSS *self)
 {
-	memset(self->window,0,LZSSWindowSize(self));
+	if(!self->window) return;
+
+	// [Xee] Clear only what has been written. A window can have a size of 4 GB, and clearing
+	// all of it would use that much memory even for the smallest file.
+	size_t used=LZSSWindowSize(self);
+	if(self->position>=0&&(uint64_t)self->position<used) used=(size_t)self->position;
+	memset(self->window,0,used);
 	self->position=0;
 }
 

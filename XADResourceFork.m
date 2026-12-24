@@ -109,13 +109,18 @@
 	int namelistoffset=[handle readInt16BE];
 	
 	int typecount=[handle readInt16BE]+1;
-	NSMutableDictionary *dict=[NSMutableDictionary dictionaryWithCapacity:typecount];
+	NSMutableDictionary *dict=[NSMutableDictionary dictionary];
+	off_t totalcount=0;
 	for(int i=0;i<typecount;i++)
 	{
 		[handle seekToFileOffset:typelistoffset+i*ResourceMapEntrySize+ResourceMapEntryHeader];
 		uint32_t type=[handle readID];
 		int count=[handle readInt16BE]+1;
 		int offset=[handle readInt16BE];
+
+		// [Xee] The lists do not overlap, otherwise there could be a billion references.
+		if(count>0) totalcount+=count;
+		if(totalcount>[handle fileSize]/12) [XADException raiseIllegalDataException];
 
 		[handle seekToFileOffset:typelistoffset+offset];
 		NSDictionary *references=[self _parseReferencesFromHandle:handle count:count];
@@ -149,7 +154,7 @@
 			// Resolve the data.
 			NSNumber *dataoffset=[resource objectForKey:@"DataOffset"];
 			NSData *data=[dataobjects objectForKey:dataoffset];
-			[resource setObject:data forKey:@"Data"];
+			if(data) [resource setObject:data forKey:@"Data"];
 		}
 	}
 	
@@ -158,7 +163,7 @@
 
 -(NSDictionary *)_parseReferencesFromHandle:(CSHandle *)handle count:(int)count
 {
-	NSMutableDictionary *dict=[NSMutableDictionary dictionaryWithCapacity:count];
+	NSMutableDictionary *dict=[NSMutableDictionary dictionary];
 	for(int i=0;i<count;i++)
 	{
 		int identifier=[handle readInt16BE];

@@ -23,10 +23,10 @@
 
 LZW *AllocLZW(int maxsymbols,int reservedsymbols)
 {
+	if(maxsymbols<256+reservedsymbols) return NULL;
+
 	LZW *self=(LZW *)malloc(sizeof(LZW)+sizeof(LZWTreeNode)*maxsymbols);
 	if(!self) return NULL;
-
-	if(maxsymbols<256+reservedsymbols) return NULL;
 
 	self->maxsymbols=maxsymbols;
 	self->reservedsymbols=reservedsymbols;
@@ -166,7 +166,7 @@ int LZWOutputToInternalBuffer(LZW *self)
 	if(n>self->buffersize)
 	{
 		free(self->buffer);
-		self->buffersize+=1024;
+		while(self->buffersize<n) self->buffersize+=1024; // [Xee] One step may not be enough.
 		self->buffer=malloc(self->buffersize);
 	}
 

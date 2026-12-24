@@ -78,15 +78,15 @@ firstBlock:(uint32_t)first headerSize:(off_t)headersize
 	block=first;
 	for(int i=0;i<numblocks;i++)
 	{
-		blockoffsets[i]=headersize+block*blocksize;
+		blockoffsets[i]=headersize+(off_t)block*blocksize;
 		block=blocktable[block];
 	}
 }
 
 -(off_t)fileSize
 {
-	if(length<numblocks*blocksize) return length;
-	return numblocks*blocksize;
+	if(length<(off_t)numblocks*blocksize) return length;
+	return (off_t)numblocks*blocksize;
 }
 
 -(off_t)offsetInFile
@@ -96,7 +96,7 @@ firstBlock:(uint32_t)first headerSize:(off_t)headersize
 
 -(BOOL)atEndOfFile
 {
-	if(currpos==numblocks*blocksize) return YES;
+	if(currpos==(off_t)numblocks*blocksize) return YES;
 	if(currpos==length) return YES;
 	return NO;
 }
@@ -104,19 +104,23 @@ firstBlock:(uint32_t)first headerSize:(off_t)headersize
 -(void)seekToFileOffset:(off_t)offs
 {
 	if(offs<0) [self _raiseEOF];
-	if(offs>numblocks*blocksize) [self _raiseEOF];
+	if(offs>(off_t)numblocks*blocksize) [self _raiseEOF];
 	if(offs>length) [self _raiseEOF];
 
-	int block=(int)((offs-1)/blocksize);
-
-	[parent seekToFileOffset:blockoffsets[block]+offs-block*blocksize];
+	// [Xee] There is no block to seek to at the start of an empty chain, and (0-1)/blocksize is -1
+	// for blocks of one byte. Reading seeks to the block itself when it starts at a block boundary.
+	if(offs>0)
+	{
+		off_t block=(offs-1)/blocksize;
+		[parent seekToFileOffset:blockoffsets[block]+offs-block*blocksize];
+	}
 	currpos=offs;
 }
 
 -(void)seekToEndOfFile
 {
 	if(length!=CSHandleMaxLength) [self seekToFileOffset:length];
-	else [self seekToFileOffset:numblocks*blocksize];
+	else [self seekToFileOffset:(off_t)numblocks*blocksize];
 }
 
 -(int)readAtMost:(int)num toBuffer:(void *)buffer
