@@ -1,3 +1,9 @@
+> ## Xee Classic's fork
+>
+> The branch `xee` carries the corrections of the image viewer
+> [Xee Classic](https://github.com/Metal-Snake/xee-classic) on top of cooViewer's fork,
+> which is described below. See [`XEE.md`](XEE.md).
+
 > ## cooViewer downstream fork
 >
 > This is a **downstream fork** of [MacPaw/XADMaster](https://github.com/MacPaw/XADMaster),
