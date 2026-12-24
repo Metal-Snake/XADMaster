@@ -28,6 +28,8 @@
 
 	NSDictionary *currfolder;
 	CSHandle *currfolderhandle;
+
+	uint64_t numelements; // Files, folders and streams created so far
 }
 
 +(int)requiredHeaderSize;

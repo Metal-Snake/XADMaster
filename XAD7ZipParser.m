@@ -55,6 +55,18 @@ static uint64_t ReadNumber(CSHandle *handle)
 	return val;
 }
 
+// The most files, folders and streams an archive may have together. The numbers come from the
+// archive, and a few bytes would be enough to use up all memory.
+#define MaximumNumberOfElements (1<<21)
+
+// Counts elements of the archive before they are created, and refuses too many.
+static int CheckedCount(uint64_t count,uint64_t *total)
+{
+	if(count>MaximumNumberOfElements||*total+count>MaximumNumberOfElements) [XADException raiseIllegalDataException];
+	*total+=count;
+	return (int)count;
+}
+
 static NSMutableArray *ArrayWithLength(int length)
 {
 	NSMutableArray *array=[NSMutableArray arrayWithCapacity:length];
@@ -294,7 +306,7 @@ static void FindAttribute(CSHandle *handle,int attribute)
 
 -(NSArray *)parseFilesForHandle:(CSHandle *)handle
 {
-	int numfiles=(int)ReadNumber(handle);
+	int numfiles=CheckedCount(ReadNumber(handle),&numelements);
 	NSMutableArray *files=ArrayWithLength(numfiles);
 	NSMutableArray *emptystreams=nil;
 
@@ -519,7 +531,7 @@ static void FindAttribute(CSHandle *handle,int attribute)
 -(NSArray *)parsePackedStreamsForHandle:(CSHandle *)handle
 {
 	uint64_t dataoffset=ReadNumber(handle)+32+startoffset;
-	int numpackedstreams=(int)ReadNumber(handle);
+	int numpackedstreams=CheckedCount(ReadNumber(handle),&numelements);
 	NSMutableArray *packedstreams=ArrayWithLength(numpackedstreams);
 
 	for(;;)
@@ -556,7 +568,7 @@ static void FindAttribute(CSHandle *handle,int attribute)
 {
 	FindAttribute(handle,11); // Folder
 
-	int numfolders=(int)ReadNumber(handle);
+	int numfolders=CheckedCount(ReadNumber(handle),&numelements);
 	NSMutableArray *folders=ArrayWithLength(numfolders);
 
 	int external=[handle readUInt8];
@@ -598,7 +610,7 @@ static void FindAttribute(CSHandle *handle,int attribute)
 -(void)parseFolderForHandle:(CSHandle *)handle dictionary:(NSMutableDictionary *)dictionary
 packedStreams:(NSArray *)packedstreams packedStreamIndex:(int *)packedstreamindex
 {
-	int numcoders=(int)ReadNumber(handle);
+	int numcoders=CheckedCount(ReadNumber(handle),&numelements);
 	NSMutableArray *instreams=[NSMutableArray array];
 	NSMutableArray *outstreams=[NSMutableArray array];
 
@@ -611,8 +623,8 @@ packedStreams:(NSArray *)packedstreams packedStreamIndex:(int *)packedstreaminde
 		int numinstreams=0,numoutstreams=0;
 		if(flags&0x10)
 		{
-			numinstreams=(int)ReadNumber(handle);
-			numoutstreams=(int)ReadNumber(handle);
+			numinstreams=CheckedCount(ReadNumber(handle),&numelements);
+			numoutstreams=CheckedCount(ReadNumber(handle),&numelements);
 		}
 		else numoutstreams=numinstreams=1;
 
@@ -702,7 +714,7 @@ packedStreams:(NSArray *)packedstreams packedStreamIndex:(int *)packedstreaminde
 			case 13: // NumUnpackStreams
 				for(int i=0;i<numfolders;i++)
 				{
-					int numsubstreams=(int)ReadNumber(handle);
+					int numsubstreams=CheckedCount(ReadNumber(handle),&numelements);
 					if(numsubstreams!=1) // Re-use default substream when there is only one
 					{
 						NSArray *substreams=ArrayWithLength(numsubstreams);

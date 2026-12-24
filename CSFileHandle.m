@@ -170,19 +170,29 @@ NSString *CSFileErrorException=@"CSFileErrorException";
 
 
 
+// The lock must be released when an error is raised, or the next access through any copy of
+// this handle waits for ever.
 -(void)seekToFileOffset:(off_t)offs
 {
-	if(multilock) { [multilock lock]; }
-	//if(offs>[self fileSize]) [self _raiseEOF];
-	if(fseeko(fh,offs,SEEK_SET)) [self _raiseError];
-	if(multilock) { pos=ftello(fh); [multilock unlock]; }
+	[multilock lock];
+	@try
+	{
+		//if(offs>[self fileSize]) [self _raiseEOF];
+		if(fseeko(fh,offs,SEEK_SET)) [self _raiseError];
+		if(multilock) pos=ftello(fh);
+	}
+	@finally { [multilock unlock]; }
 }
 
 -(void)seekToEndOfFile
 {
-	if(multilock) { [multilock lock]; }
-	if(fseeko(fh,0,SEEK_END)) [self _raiseError];
-	if(multilock) { pos=ftello(fh); [multilock unlock]; }
+	[multilock lock];
+	@try
+	{
+		if(fseeko(fh,0,SEEK_END)) [self _raiseError];
+		if(multilock) pos=ftello(fh);
+	}
+	@finally { [multilock unlock]; }
 }
 
 -(void)pushBackByte:(int)byte
@@ -194,18 +204,29 @@ NSString *CSFileErrorException=@"CSFileErrorException";
 -(int)readAtMost:(int)num toBuffer:(void *)buffer
 {
 	if(num==0) return 0;
-	if(multilock) { [multilock lock]; fseeko(fh,pos,SEEK_SET); }
-	int n=(int)fread(buffer,1,num,fh);
-	if(n<=0&&!feof(fh)) [self _raiseError];
-	if(multilock) { pos=ftello(fh); [multilock unlock]; }
+	int n;
+	[multilock lock];
+	@try
+	{
+		if(multilock) fseeko(fh,pos,SEEK_SET);
+		n=(int)fread(buffer,1,num,fh);
+		if(n<=0&&!feof(fh)) [self _raiseError];
+		if(multilock) pos=ftello(fh);
+	}
+	@finally { [multilock unlock]; }
 	return n;
 }
 
 -(void)writeBytes:(int)num fromBuffer:(const void *)buffer
 {
-	if(multilock) { [multilock lock]; fseeko(fh,pos,SEEK_SET); }
-	if(fwrite(buffer,1,num,fh)!=num) [self _raiseError];
-	if(multilock) { pos=ftello(fh); [multilock unlock]; }
+	[multilock lock];
+	@try
+	{
+		if(multilock) fseeko(fh,pos,SEEK_SET);
+		if(fwrite(buffer,1,num,fh)!=num) [self _raiseError];
+		if(multilock) pos=ftello(fh);
+	}
+	@finally { [multilock unlock]; }
 }
 
 -(NSString *)name
