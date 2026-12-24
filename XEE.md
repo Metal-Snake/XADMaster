@@ -5,8 +5,8 @@ uses to read archives. It carries Xee's corrections on top of the branch
 `cooviewer-modernization` of [shunnag/XADMaster](https://github.com/shunnag/XADMaster), which
 is in turn a fork of [MacPaw/XADMaster](https://github.com/MacPaw/XADMaster) (its changes are
 in [MODERNIZATION.md](MODERNIZATION.md)). XADMaster is the work of Dag Ågren, MacPaw and many
-others; the licence is still LGPL 2.1, and that of the parts in `libxad/`, `lzma/`, `wavpack/`
-and `Crypto/` their own.
+others; the licence is still LGPL 2.1, and that of the parts in `libxad/`, `lzma/`, `wavpack/`,
+`zstd/` and `Crypto/` their own.
 
 Base: `2a3fedc` of cooViewer's branch, 2026-08-31.
 
@@ -21,6 +21,8 @@ are marked `[Xee]` in the code. In short:
 - RAR 5 files with a small dictionary and LHA files with `-lh3-` unpack correctly.
 - ZIP files packed with XZ (method 95). An XZ file with an unknown filter is refused instead of
   giving wrong data.
+- Zstandard: `.zst` files (`.tar.zst` included), method 93 (and 20) in ZIP, and the unofficial
+  method of 7-Zip ZS in 7z. The decoder is in `zstd/`, see its `README.md`.
 - Taken from open pull requests of MacPaw/XADMaster: clearing the table in ZIP's method Shrink
   (#180) and archives by SEA ARC 7 (#181) by Ray Chason, RAR 5 archives inside of a TAR (#170) by
   aonez, garbage in the Unix permissions of ZIP files by MS-DOS (#183) by Steinar H. Gunderson.

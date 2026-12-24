@@ -21,6 +21,7 @@
 #import "XAD7ZipParser.h"
 #import "XADLZMAHandle.h"
 #import "XADLZMA2Handle.h"
+#import "XADZstandardHandle.h"
 #import "XAD7ZipAESHandle.h"
 #import "XAD7ZipBranchHandles.h"
 #import "XAD7ZipBCJ2Handle.h"
@@ -928,6 +929,8 @@ packedStreams:(NSArray *)packedstreams packedStreamIndex:(int *)packedstreaminde
 		// [cooViewer] was missing its return: the handle was built, discarded, and control
 		// fell through into the 7zAES case below, breaking 7z+Compress(.Z) entries.
 		case 0x04050000: if([props length]<1) return nil; return [[[XADCompressHandle alloc] initWithHandle:inhandle length:size flags:((uint8_t *)[props bytes])[0]] autorelease];
+		// [Xee] Not by 7-Zip itself, but by its variant 7-Zip ZS and others.
+		case 0x04f71101: return [[[XADZstandardHandle alloc] initWithHandle:inhandle length:size] autorelease];
 		//case 0x04060000: return @"Lzh";
 		//case 0x04080000: return @"Cab";
 		//case 0x04090100: return @"DeflateNSIS";
@@ -1105,6 +1108,7 @@ packedStreams:(NSArray *)packedstreams packedStreamIndex:(int *)packedstreaminde
 		case 0x04080000: return @"Cab";
 		case 0x04090100: return @"DeflateNSIS";
 		case 0x04090200: return @"Bzip2NSIS";
+		case 0x04f71101: return @"Zstandard";
 		case 0x06f10701: return @"7zAES";
 		case 0x21000000: return @"LZMA2";
 		default: return nil;

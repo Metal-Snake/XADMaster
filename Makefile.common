@@ -160,6 +160,8 @@ LIBRARY_OBJC_FILES =	CarrylessRangeCoder.m \
 			XADXORSumHandle.m \
 			XADXZHandle.m \
 			XADXZParser.m \
+			XADZstandardHandle.m \
+			XADZstandardParser.m \
 			XADZipCryptHandle.m \
 			XADZipImplodeHandle.m \
 			XADZipParser.m \
@@ -200,6 +202,7 @@ LIBRARY_C_FILES =	BWT.c \
 			lzma/Bra86.c \
 			lzma/Bra.c \
 			lzma/Lzma2Dec.c \
+			zstd/zstddeclib.c \
 			PPMd/Context.c \
 			PPMd/RangeCoder.c \
 			PPMd/SubAllocatorBrimstone.c \

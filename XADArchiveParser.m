@@ -73,6 +73,7 @@
 #import "XADWARCParser.h"
 #import "XADXARParser.h"
 #import "XADXZParser.h"
+#import "XADZstandardParser.h"
 #import "XADZipParser.h"
 #import "XADZipSFXParsers.h"
 #import "XADZooParser.h"
@@ -193,6 +194,7 @@ static int maxheader=0;
 		[XADCompressParser class],
 		[XADRPMParser class],
 		[XADXZParser class],
+		[XADZstandardParser class],
 		[XADSWFParser class],
 		[XADPDFParser class],
 		[XADALZipParser class],
