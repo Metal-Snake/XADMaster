@@ -151,6 +151,9 @@ static uint64_t ParseInteger(CSHandle *fh);
 						handle=lh;
 					}
 					break;
+
+					// [Xee] Without the filter the data would come out wrong.
+					default: [XADException raiseNotSupportedException];
 				}
 			}
 

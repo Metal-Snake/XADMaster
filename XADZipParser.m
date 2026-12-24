@@ -24,6 +24,7 @@
 #import "XADZipShrinkHandle.h"
 #import "XADDeflateHandle.h"
 #import "XADLZMAHandle.h"
+#import "XADXZHandle.h"
 #import "XADPPMdHandles.h"
 #import "XADZipCryptHandle.h"
 #import "XADWinZipAESHandle.h"
@@ -1175,6 +1176,7 @@ isLastEntry:(BOOL)islastentry
 		case 9: compressionname=@"Deflate64"; break;
 		case 12: compressionname=@"Bzip2"; break;
 		case 14: compressionname=@"LZMA"; break;
+		case 95: compressionname=@"XZ"; break;
 		case 96: compressionname=@"Compressed JPEG"; break;
 		case 97: compressionname=@"WavPack"; break;
 		case 98: compressionname=@"PPMd"; break;
@@ -1498,6 +1500,7 @@ isLastEntry:(BOOL)islastentry
 			return [[[XADLZMAHandle alloc] initWithHandle:parent length:size propertyData:props] autorelease];
 		}
 		break;
+		case 95: return [[[XADXZHandle alloc] initWithHandle:parent length:size] autorelease];
 		case 96: return [[[XADWinZipJPEGHandle alloc] initWithHandle:parent length:size] autorelease];
 		case 97: return [[[XADWinZipWavPackHandle alloc] initWithHandle:parent length:size] autorelease];
 		case 98:
