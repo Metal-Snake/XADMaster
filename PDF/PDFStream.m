@@ -173,6 +173,9 @@ offset:(off_t)offset reference:(PDFObjectReference *)reference parser:(PDFParser
 	int numcomponents=[self numberOfImagePaletteComponents];
 	int numcolours=[self numberOfImagePaletteColours];
 
+	// [Xee] Both numbers come from the file. Palettes have at most 256 colours.
+	if(numcomponents<1||numcomponents>32||numcolours<1||numcolours>256) return nil;
+
 	id palette=[colourspace objectAtIndex:3];
 
 	NSData *data;
@@ -359,6 +362,9 @@ offset:(off_t)offset reference:(PDFObjectReference *)reference parser:(PDFParser
 		{
 			if(count!=4) return nil;
 			id palettespace=[colourspace objectAtIndex:1];
+			// [Xee] The base of an indexed colour space can not be indexed itself. Through a
+			// reference it can even be the same object, which never ended.
+			if([[self _nameForColourSpaceObject:palettespace] isEqual:@"Indexed"]) return nil;
 			return [self _ICCColourProfileForColourSpaceObject:palettespace];
 		}
 		else if([name isEqual:@"Separation"])
@@ -625,6 +631,7 @@ components:(int)components bitsPerComponent:(int)bitspercomp
 		comps=components;
 		bpc=bitspercomp;
 		if(bpc!=8) [NSException raise:@"PDFTIFFPredictorException" format:@"Bit depth %d not supported for TIFF predictor",bpc];
+		if(cols<1) [NSException raise:@"PDFTIFFPredictorException" format:@"Invalid column count %d",cols];
 		if(comps>4||comps<1) [NSException raise:@"PDFTIFFPredictorException" format:@"Color count %d not supported for TIFF predictor",bpc];
 	}
 	return self;
@@ -661,7 +668,11 @@ components:(int)components bitsPerComponent:(int)bitspercomp
 		if(bpc<8) comps=1;
 		if(bpc>8) [NSException raise:@"PDFPNGPredictorException" format:@"Bit depth %d not supported for PNG predictor",bpc];
 
+		// [Xee] The size of the row buffer comes from the file, do not let it overflow or become 0.
+		if(bpc<1||cols<1||comps<1||comps>32||cols>0x1000000) [NSException raise:@"PDFPNGPredictorException" format:@"Invalid parameters for PNG predictor"];
+
 		prevbuf=malloc(cols*comps+2*comps);
+		if(!prevbuf) [NSException raise:NSMallocException format:@"Out of memory"];
 	}
 	return self;
 }

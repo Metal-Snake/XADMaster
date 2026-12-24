@@ -114,6 +114,8 @@ NSString *SWFNoMoreTagsException=@"SWFNoMoreTagsException";
 
 	currlen=tagval&0x3f;
 	if(currlen==0x3f) currlen=[fh readUInt32LE];
+	// [Xee] A negative length went back in the file, and read the same tags forever.
+	if(currlen<0) [NSException raise:SWFNoMoreTagsException format:@"Invalid tag length in the SWF file."];
 
 	nexttag=[fh offsetInFile]+currlen;
 
@@ -165,6 +167,7 @@ NSString *SWFNoMoreTagsException=@"SWFNoMoreTagsException";
 
 	sublen=tagval&0x3f;
 	if(sublen==0x3f) sublen=[fh readUInt32LE];
+	if(sublen<0) [NSException raise:SWFNoMoreTagsException format:@"Invalid subtag length in the SWF file."]; // [Xee] See above.
 
 	nextsubtag=[fh offsetInFile]+sublen;
 

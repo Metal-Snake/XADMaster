@@ -76,6 +76,8 @@ static int ReadLengthWithCodeTable(CSInputBuffer *input,XADPrefixCode *prefixcod
 {
 	if(self=[super initWithInputBufferForHandle:handle])
 	{
+		// [Xee] The width comes from the file, and is used as the size of buffers.
+		if(cols<1||cols>0x100000) [NSException raise:CCITTCodeException format:@"Invalid column count %d",cols];
 		columns=cols;
 		white=whitevalue;
 	}
@@ -97,6 +99,7 @@ static int ReadLengthWithCodeTable(CSInputBuffer *input,XADPrefixCode *prefixcod
 	while(bitsempty && column<columns)
 	{
 		while(!bitsleft) [self findNextSpanLength];
+		if(bitsleft<0) [NSException raise:CCITTCodeException format:@"Invalid span in bitstream"];
 
 		if(bitsleft>=bitsempty)
 		{
@@ -204,6 +207,15 @@ void FindNextOldChangeOfColorAndLargerThan(CCITTFaxT6Handle *self,int column,int
 	else self->prevpos=self->columns;
 }
 
+// [Xee] A line has at most one colour change per column. Damaged data can contain any number of
+// empty spans, or step backwards, and wrote far behind the end of the buffer.
+static void AddChange(CCITTFaxT6Handle *self)
+{
+	if(self->numcurrchanges>=self->columns+2||self->currpos<0||self->bitsleft<0)
+	[NSException raise:CCITTCodeException format:@"Invalid colour change in bitstream"];
+	self->currchanges[self->numcurrchanges++]=self->currpos;
+}
+
 -(id)initWithHandle:(CSHandle *)handle columns:(int)cols white:(int)whitevalue
 {
 	if(self=[super initWithInputBufferForHandle:handle columns:cols white:whitevalue])
@@ -212,8 +224,9 @@ void FindNextOldChangeOfColorAndLargerThan(CCITTFaxT6Handle *self,int column,int
 		whitecode=[[XADPrefixCode alloc] initWithStaticTable:T41DWhiteCodeTable];
 		blackcode=[[XADPrefixCode alloc] initWithStaticTable:T41DBlackCodeTable];
 
-		prevchanges=malloc(sizeof(int)*columns);
-		currchanges=malloc(sizeof(int)*columns);
+		prevchanges=malloc(sizeof(int)*(columns+2));
+		currchanges=malloc(sizeof(int)*(columns+2));
+		if(!prevchanges||!currchanges) [NSException raise:NSMallocException format:@"Out of memory"];
 	}
 	return self;
 }
@@ -258,7 +271,7 @@ void FindNextOldChangeOfColorAndLargerThan(CCITTFaxT6Handle *self,int column,int
 		colour=currcol^1;
 
 		currpos+=bitsleft;
-		currchanges[numcurrchanges++]=currpos;
+		AddChange(self);
 
 		nexthoriz=0;
 //NSLog(@"second horiz: %d to %d",bitsleft,currpos);
@@ -288,11 +301,12 @@ void FindNextOldChangeOfColorAndLargerThan(CCITTFaxT6Handle *self,int column,int
 				bitsleft=ReadLengthWithCodeTable(input,whitecode);
 				nexthoriz=ReadLengthWithCodeTable(input,blackcode);
 			}
+			if(bitsleft<0||nexthoriz<0) [NSException raise:CCITTCodeException format:@"Invalid code in bitstream"];
 
 			colour=currcol;
 
 			currpos+=bitsleft;
-			currchanges[numcurrchanges++]=currpos;
+			AddChange(self);
 
 //NSLog(@"first horiz: %d to %d",bitsleft,currpos);
 		}
@@ -306,7 +320,7 @@ void FindNextOldChangeOfColorAndLargerThan(CCITTFaxT6Handle *self,int column,int
 
 			currpos=prevpos;
 			currcol^=1;
-			currchanges[numcurrchanges++]=currpos;
+			AddChange(self);
 //NSLog(@"vertical 0 to %d",currpos);
 		break;
 
@@ -318,7 +332,7 @@ void FindNextOldChangeOfColorAndLargerThan(CCITTFaxT6Handle *self,int column,int
 
 			currpos=prevpos-1;
 			currcol^=1;
-			currchanges[numcurrchanges++]=currpos;
+			AddChange(self);
 //NSLog(@"vertical l1 to %d",currpos);
 		break;
 
@@ -330,7 +344,7 @@ void FindNextOldChangeOfColorAndLargerThan(CCITTFaxT6Handle *self,int column,int
 
 			currpos=prevpos-2;
 			currcol^=1;
-			currchanges[numcurrchanges++]=currpos;
+			AddChange(self);
 //NSLog(@"vertical l2 to %d",currpos);
 		break;
 
@@ -342,7 +356,7 @@ void FindNextOldChangeOfColorAndLargerThan(CCITTFaxT6Handle *self,int column,int
 
 			currpos=prevpos-3;
 			currcol^=1;
-			currchanges[numcurrchanges++]=currpos;
+			AddChange(self);
 //NSLog(@"vertical l3 to %d",currpos);
 		break;
 
@@ -354,7 +368,7 @@ void FindNextOldChangeOfColorAndLargerThan(CCITTFaxT6Handle *self,int column,int
 
 			currpos=prevpos+1;
 			currcol^=1;
-			currchanges[numcurrchanges++]=currpos;
+			AddChange(self);
 //NSLog(@"vertical r1 to %d",currpos);
 		break;
 
@@ -366,7 +380,7 @@ void FindNextOldChangeOfColorAndLargerThan(CCITTFaxT6Handle *self,int column,int
 
 			currpos=prevpos+2;
 			currcol^=1;
-			currchanges[numcurrchanges++]=currpos;
+			AddChange(self);
 //NSLog(@"vertical r2 to %d",currpos);
 		break;
 
@@ -378,7 +392,7 @@ void FindNextOldChangeOfColorAndLargerThan(CCITTFaxT6Handle *self,int column,int
 
 			currpos=prevpos+3;
 			currcol^=1;
-			currchanges[numcurrchanges++]=currpos;
+			AddChange(self);
 //NSLog(@"vertical r3 to %d",currpos);
 		break;
 

@@ -229,7 +229,7 @@
 							[fh readBytes:len-2 toBuffer:contents];
 							[header writeBytes:len-2 fromBuffer:contents];
 
-							if(marker>=0xffc0&&marker<=0xffc3)
+							if(len>=2+5 && marker>=0xffc0&&marker<=0xffc3)
 							{
 								// SOFx marker, extract width and height.
 								width=CSUInt16BE(&contents[3]);

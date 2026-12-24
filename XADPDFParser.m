@@ -91,7 +91,11 @@ static NSData *CreateNewJPEGHeaderWithColourProfile(NSData *fileheader,NSData *p
 	// Traverse page tree to find which images are referenced from which pages
 	NSMutableDictionary *order=[NSMutableDictionary dictionary];
 	NSDictionary *root=[parser pagesRoot];
-	NSMutableArray *stack=[NSMutableArray arrayWithObject:[[root arrayForKey:@"Kids"] objectEnumerator]];
+	// [Xee] Remember the nodes, as a damaged tree can contain itself.
+	NSMutableSet *visitednodes=[NSMutableSet set];
+	NSMutableArray *stack=[NSMutableArray array];
+	NSEnumerator *rootkids=[[root arrayForKey:@"Kids"] objectEnumerator];
+	if(rootkids) [stack addObject:rootkids];
 	int page=0;
 	while([stack count])
 	{
@@ -102,7 +106,12 @@ static NSData *CreateNewJPEGHeaderWithColourProfile(NSData *fileheader,NSData *p
 			NSString *type=[curr objectForKey:@"Type"];
 			if([type isEqual:@"Pages"])
 			{
-				[stack addObject:[[curr arrayForKey:@"Kids"] objectEnumerator]];
+				NSValue *node=[NSValue valueWithNonretainedObject:curr];
+				if([visitednodes containsObject:node]) continue;
+				[visitednodes addObject:node];
+
+				NSEnumerator *kids=[[curr arrayForKey:@"Kids"] objectEnumerator];
+				if(kids) [stack addObject:kids];
 			}
 			else if([type isEqual:@"Page"])
 			{
@@ -136,9 +145,11 @@ static NSData *CreateNewJPEGHeaderWithColourProfile(NSData *fileheader,NSData *p
 		else name=[NSString stringWithFormat:@"Object %d",[ref number]];
 
 		NSString *imgname=[[image dictionary] objectForKey:@"Name"];
-		if(imgname) name=[NSString stringWithFormat:@"%@ (%@)",name,imgname];
+		// [Xee] Anything but a string can be a container that contains itself, which can not be printed.
+		if([imgname isKindOfClass:[NSString class]]) name=[NSString stringWithFormat:@"%@ (%@)",name,imgname];
 
 		NSNumber *length=[[image dictionary] objectForKey:@"Length"];
+		if(![length isKindOfClass:[NSNumber class]]) continue; // [Xee] Damaged object.
 		NSArray *decode=[image imageDecodeArray];
 
 		int width=[image imageWidth];
@@ -184,7 +195,12 @@ static NSData *CreateNewJPEGHeaderWithColourProfile(NSData *fileheader,NSData *p
 		}
 		else
 		{
-			int bytesperrow=(width*bpc*components+7)/8;
+			// [Xee] All of these come from the file, and are used for buffer sizes below.
+			if(width<1||height<1||width>0xffffff||height>0xffffff) continue;
+			if(bpc!=1&&bpc!=2&&bpc!=4&&bpc!=8&&bpc!=16) continue;
+			if(components<1||components>32) goto giveup;
+
+			off_t bytesperrow=((off_t)width*bpc*components+7)/8;
 			NSData *palettedata=nil;
 
 			int type=[image imageType];
@@ -198,7 +214,7 @@ static NSData *CreateNewJPEGHeaderWithColourProfile(NSData *fileheader,NSData *p
 						int numpalettecolours=[image numberOfImagePaletteColours];
 						NSData *pdfpalette=[image imagePaletteData];
 
-						if(pdfpalette)
+						if(bpc<=8 && [pdfpalette length]>=3*numpalettecolours)
 						{
 							int numtiffcolours=1<<bpc;
 							uint8_t bytes[3*2*numtiffcolours];
@@ -240,7 +256,7 @@ static NSData *CreateNewJPEGHeaderWithColourProfile(NSData *fileheader,NSData *p
 								// Override image parameters.
 								type=[image imagePaletteType];
 								components=palettecomponents;
-								bytesperrow=palettecomponents*width;
+								bytesperrow=(off_t)palettecomponents*width;
 							}
 						}
 						else goto giveup;
@@ -437,7 +453,7 @@ static NSData *CreateNewJPEGHeaderWithColourProfile(NSData *fileheader,NSData *p
 			int components=[[dict objectForKey:@"PDFTIFFExpandedComponents"] intValue];
 
 			handle=[[[XAD8BitPaletteExpansionHandle alloc] initWithHandle:handle
-			length:[stream imageWidth]*[stream imageHeight]*components
+			length:(off_t)[stream imageWidth]*[stream imageHeight]*components
 			numberOfChannels:components palette:palette] autorelease];
 		}
 
@@ -653,6 +669,8 @@ numberOfChannels:(int)numberofchannels palette:(NSData *)palettedata
 {
 	if((self=[super initWithInputBufferForHandle:handle length:length]))
 	{
+		// [Xee] The number of channels comes from the file, and the buffer for a pixel is small.
+		if(numberofchannels<1||numberofchannels>sizeof(bytebuffer)) [XADException raiseNotSupportedException];
 		palette=[palettedata retain];
 		numchannels=numberofchannels;
 	}

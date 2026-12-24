@@ -67,6 +67,7 @@ static BOOL IsDelimiter(uint8_t c);
 		passwordtarget=nil;
 
 		currchar=0;
+		nestingdepth=0;
 
 		@try
 		{
@@ -223,9 +224,12 @@ static BOOL IsDelimiter(uint8_t c);
 	trailerdict=[[self parsePDFXref] retain];
 
 	// Read older xrefs, ignoring their trailers.
+	// [Xee] Keep track of the offsets, as a damaged file can link the tables in a circle.
+	NSMutableSet *visitedoffsets=[NSMutableSet set];
 	NSNumber *prev=[trailerdict objectForKey:@"Prev"];
-	while(prev)
+	while(prev && [prev isKindOfClass:[NSNumber class]] && ![visitedoffsets containsObject:prev])
 	{
+		[visitedoffsets addObject:prev];
 		[self startParsingFromHandle:mainhandle atOffset:[prev longLongValue]];
 		NSDictionary *oldtrailer=[self parsePDFXref];
 		prev=[oldtrailer objectForKey:@"Prev"];
@@ -337,6 +341,11 @@ static BOOL IsDelimiter(uint8_t c);
 	int value1size=[[w objectAtIndex:1] intValue];
 	int value2size=[[w objectAtIndex:2] intValue];
 
+	// [Xee] Integers have at most 8 bytes, and entries without any offsets are useless, but
+	// would let a short file ask for billions of them.
+	if(typesize<0||typesize>8||value1size<1||value1size>8||value2size<0||value2size>8)
+	[self _raiseParserException:@"Error parsing xref stream"];
+
 	NSArray *index=[dict objectForKey:@"Index"];
 	if(index)
 	{
@@ -356,7 +365,7 @@ static BOOL IsDelimiter(uint8_t c);
 
 	NSMutableArray *objstreams=[NSMutableArray array];
 
-	for(int i=0;i<[index count];i+=2)
+	for(int i=0;i+1<[index count];i+=2)
 	{
 		NSNumber *firstnum=[index objectAtIndex:i];
 		NSNumber *numnum=[index objectAtIndex:i+1];
@@ -563,16 +572,26 @@ static BOOL IsDelimiter(uint8_t c);
 	int num=[n intValue];
 	off_t startoffset=[first longLongValue];
 
-	int objnums[num];
-	off_t offsets[num];
+	// [Xee] The count comes from the file. Each object needs at least four characters in the
+	// index at the start of the stream, so check it against that and do not use the stack.
+	if(num<0||startoffset<0||num>startoffset) [self _raiseParserException:@"Error decoding compressed object stream"];
+	if(num==0) return;
+
+	NSMutableData *objnumdata=[NSMutableData data],*offsetdata=[NSMutableData data];
 
 	[self startParsingFromHandle:handle atOffset:0];
 
 	for(int i=0;i<num;i++)
 	{
-		objnums[i]=(int)[self parseSimpleInteger];
-		offsets[i]=(int)[self parseSimpleInteger];
+		int objnum=(int)[self parseSimpleInteger];
+		off_t offset=(int)[self parseSimpleInteger];
+		if(currchar==-1) [self _raiseParserException:@"Error decoding compressed object stream"];
+		[objnumdata appendBytes:&objnum length:sizeof(objnum)];
+		[offsetdata appendBytes:&offset length:sizeof(offset)];
 	}
+
+	const int *objnums=[objnumdata bytes];
+	const off_t *offsets=[offsetdata bytes];
 
 	for(int i=0;i<num;i++)
 	{
@@ -596,6 +615,17 @@ static BOOL IsDelimiter(uint8_t c);
 
 
 -(id)parsePDFTypeWithParent:(PDFObjectReference *)parent
+{
+	// [Xee] Arrays and dictionaries call this method again. Limit the depth, as a file
+	// consisting of brackets would otherwise use up the stack.
+	if(nestingdepth>=100) [self _raiseParserException:@"Objects nested too deeply"];
+
+	nestingdepth++;
+	@try { return [self parseNestedPDFTypeWithParent:parent]; }
+	@finally { nestingdepth--; }
+}
+
+-(id)parseNestedPDFTypeWithParent:(PDFObjectReference *)parent
 {
 	[self skipWhitespace];
 
@@ -1069,7 +1099,7 @@ static BOOL IsDelimiter(uint8_t c);
 
 -(id)copyWithZone:(NSZone *)zone
 {
-	return [[[self class] allocWithZone:zone] initWithData:data];
+	return [[[self class] allocWithZone:zone] initWithData:data parent:ref parser:parser];
 }
 
 -(NSString *)description

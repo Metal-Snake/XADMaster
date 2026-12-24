@@ -139,15 +139,21 @@ static const char PDFPasswordPadding[32]=
 		[md5 updateWithBytes:PDFPasswordPadding length:32];
 		[md5 updateWithData:permanentid];
 
+		// [Xee] The key can be shorter than the digest, and the user password entry can be missing.
+		// The spec uses a key of the document's key length here, see algorithm 5.
+		if([udata length]<16) return NO;
+		int keylength=(int)[key length];
+		if(keylength>16) keylength=16;
+
 		const unsigned char *keybytes=[key bytes];
 		NSData *data=[md5 digest];
 
 		for(int i=0;i<20;i++)
 		{
 			unsigned char newkey[16];
-			for(int j=0;j<16;j++) newkey[j]=keybytes[j]^i;
+			for(int j=0;j<keylength;j++) newkey[j]=keybytes[j]^i;
 
-			XADRC4Engine *rc4=[XADRC4Engine engineWithKey:[NSData dataWithBytesNoCopy:newkey length:16 freeWhenDone:NO]];
+			XADRC4Engine *rc4=[XADRC4Engine engineWithKey:[NSData dataWithBytesNoCopy:newkey length:keylength freeWhenDone:NO]];
 			data=[rc4 encryptedData:data];
 		}
 
@@ -202,6 +208,9 @@ static const char PDFPasswordPadding[32]=
 
 -(NSData *)keyOfLength:(int)length forReference:(PDFObjectReference *)ref AES:(BOOL)aes
 {
+	// [Xee] The length comes from the file.
+	if(length<1||length>16) length=length<1?5:16;
+
 	int num=[ref number];
 	int gen=[ref generation];
 	unsigned char refbytes[5]={num&0xff,(num>>8)&0xff,(num>>16)&0xff,gen&0xff,(gen>>8)&0xff};
