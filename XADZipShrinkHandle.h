@@ -19,21 +19,26 @@
  * MA 02110-1301  USA
  */
 #import "CSByteStreamHandle.h"
-#import "LZW.h"
+
+#define ShrinkTableSize 8192
 
 @interface XADZipShrinkHandle:CSByteStreamHandle
 {
-	LZW *lzw;
-	int symbolsize;
+	// [Xee] An own table instead of LZW.h: clearing it only removes the leaves of the tree, so
+	// that codes in use and free ones are mixed.
+	int16_t parents[ShrinkTableSize]; // or one of the constants in the implementation
+	uint8_t lastbytes[ShrinkTableSize];
+	int symbolsize,prevsymbol,nextfree;
 
 	int currbyte;
-	uint8_t buffer[8192];
+	uint8_t buffer[ShrinkTableSize];
 }
 
 -(id)initWithHandle:(CSHandle *)handle length:(off_t)length;
--(void)dealloc;
 
 -(void)resetByteStream;
+-(void)clearLeaves;
+-(int)outputSymbol:(int)symbol;
 -(uint8_t)produceByteAtOffset:(off_t)pos;
 
 @end
