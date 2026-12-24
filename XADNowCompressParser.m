@@ -72,15 +72,17 @@
 	filesarray=[NSMutableArray array];
 	solidoffset=0;
 
-	[self parseDirectoryWithParent:[self XADPath] numberOfEntries:INT_MAX];
+	[self parseDirectoryWithParent:[self XADPath] numberOfEntries:INT_MAX depth:0];
 
 	int numdicts=[entries count];
 	for(int i=0;i<numdicts && [self shouldKeepParsing];i++)
 	[self addEntryWithDictionary:[entries objectAtIndex:i]];
 }
 
--(void)parseDirectoryWithParent:(XADPath *)parent numberOfEntries:(int)numentries
+-(void)parseDirectoryWithParent:(XADPath *)parent numberOfEntries:(int)numentries depth:(int)depth
 {
+	if(depth>256) [XADException raiseIllegalDataException]; // [Xee] Do not fill the stack.
+
 	CSHandle *fh=[self handle];
 
 	for(int i=0;i<numentries && currentries<totalentries;i++,currentries++)
@@ -89,6 +91,7 @@
 
 		int namelen=[fh readUInt8];
 		NSData *namedata=[fh readDataOfLength:namelen];
+		if(namelen>31) [XADException raiseIllegalDataException]; // [Xee]
 		[fh skipBytes:31-namelen];
 		[fh skipBytes:4];
 
@@ -139,7 +142,7 @@
 
 			[entries addObject:dict];
 
-			[self parseDirectoryWithParent:path numberOfEntries:numdirentries];
+			[self parseDirectoryWithParent:path numberOfEntries:numdirentries depth:depth+1];
 		}
 		else
 		{
@@ -150,7 +153,7 @@
 				NSMutableDictionary *dict=[NSMutableDictionary dictionaryWithObjectsAndKeys:
 					[NSNumber numberWithBool:YES],XADIsResourceForkKey,
 					[NSNumber numberWithUnsignedInt:rsrcsize],XADFileSizeKey,
-					[NSNumber numberWithUnsignedInt:(dataend-datastart)*rsrcsize/(datasize+rsrcsize)],XADCompressedSizeKey,
+					[NSNumber numberWithUnsignedInt:(uint32_t)((uint64_t)(dataend-datastart)*rsrcsize/((uint64_t)datasize+rsrcsize))],XADCompressedSizeKey,
 					[self XADStringWithString:@"Now Compress"],XADCompressionNameKey,
 					filesarray,XADSolidObjectKey,
 					[NSNumber numberWithLongLong:solidoffset],XADSolidOffsetKey,
@@ -176,7 +179,7 @@
 
 				[dict addEntriesFromDictionary:shareddict];
 
-				if(datasize+rsrcsize) [dict setObject:[NSNumber numberWithUnsignedInt:(dataend-datastart)*datasize/(datasize+rsrcsize)] forKey:XADCompressedSizeKey];
+				if(datasize||rsrcsize) [dict setObject:[NSNumber numberWithUnsignedInt:(uint32_t)((uint64_t)(dataend-datastart)*datasize/((uint64_t)datasize+rsrcsize))] forKey:XADCompressedSizeKey];
 				else [dict setObject:[NSNumber numberWithUnsignedInt:0] forKey:XADCompressedSizeKey];
 
 				[entries addObject:dict];

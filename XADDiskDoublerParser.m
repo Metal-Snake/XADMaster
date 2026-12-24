@@ -246,6 +246,7 @@
 
 		int dirlevel=[fh readUInt32BE]-2;
 		uint32_t totalsize=[fh readUInt32BE];
+		if(totalsize<46) [XADException raiseIllegalDataException]; // [Xee] Otherwise this never ends.
 
 		if(dirlevel<0)
 		{
@@ -253,6 +254,7 @@
 			continue;
 		}
 
+		if(dirlevel>1024) [XADException raiseIllegalDataException]; // [Xee]
 		for(int i=dirlevel;i<lastdirlevel;i++) currdir=[currdir pathByDeletingLastPathComponent];
 		lastdirlevel=dirlevel;
 

@@ -112,18 +112,21 @@
 	// Since the recognizer has already verified that the metadata is intact, reading
 	// should be safe, so to avoid stream resets, we just collect entries into an array
 	// and send all of them out at once.
-	[self parseDirectoryWithPath:[self XADPath] numberOfEntries:numentries entryArray:entries];
+	[self parseDirectoryWithPath:[self XADPath] numberOfEntries:numentries entryArray:entries depth:0];
 
 	NSEnumerator *enumerator=[entries objectEnumerator];
 	NSMutableDictionary *dict;
 	while((dict=[enumerator nextObject])) [self addEntryWithDictionary:dict];
 }
 
--(BOOL)parseDirectoryWithPath:(XADPath *)parent numberOfEntries:(int)numentries entryArray:(NSMutableArray *)entries
+-(BOOL)parseDirectoryWithPath:(XADPath *)parent numberOfEntries:(int)numentries entryArray:(NSMutableArray *)entries depth:(int)depth
 {
+	// [Xee] Three bytes are enough for another level, so damaged files could fill the stack.
+	if(depth>256) [XADException raiseIllegalDataException];
+
 	CSHandle *fh=[self handle];
 
-	while(numentries)
+	while(numentries>0) // [Xee] A directory may claim to have more entries than its parent has left.
 	{
 		if(![self shouldKeepParsing]) return NO;
 
@@ -142,7 +145,7 @@
 
 			[entries addObject:dict];
 
-			if(![self parseDirectoryWithPath:path numberOfEntries:numdirentries entryArray:entries]) return NO;
+			if(![self parseDirectoryWithPath:path numberOfEntries:numdirentries entryArray:entries depth:depth+1]) return NO;
 
 			numentries-=numdirentries+1;
 		}

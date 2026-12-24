@@ -120,6 +120,7 @@ name:(NSString *)name propertiesToAdd:(NSMutableDictionary *)props
 -(void)dealloc;
 {
 	[fh release];
+	[visiteddirectories release];
 	[super dealloc];
 }
 
@@ -312,7 +313,14 @@ name:(NSString *)name propertiesToAdd:(NSMutableDictionary *)props
 -(void)parseDirectoryWithPath:(XADPath *)path atBlock:(uint32_t)block
 length:(uint32_t)length
 {
-	off_t extentstart=block*2048;
+	// [Xee] A damaged directory can contain itself, or one of its parents.
+	if(!visiteddirectories) visiteddirectories=[NSMutableSet new];
+	NSNumber *blocknumber=[NSNumber numberWithUnsignedInt:block];
+	if([visiteddirectories containsObject:blocknumber]) return;
+	if([path depth]>256) [XADException raiseIllegalDataException];
+	[visiteddirectories addObject:blocknumber];
+
+	off_t extentstart=(off_t)block*2048;
 	off_t extentend=extentstart+length;
 
 	[fh seekToFileOffset:extentstart];
@@ -334,7 +342,7 @@ length:(uint32_t)length
 		if(recordlength==0)
 		{
 			int block=(int)(startpos/2048);
-			[fh seekToFileOffset:(block+1)*2048];
+			[fh seekToFileOffset:((off_t)block+1)*2048];
 			continue;
 		}
 
@@ -546,7 +554,7 @@ length:(uint32_t)length
 									continuefromlast=(flags&0x01)?YES:NO;
 								}
 
-								pos+=2+complen;
+								offs+=2+complen; // [Xee] Moved pos instead, and so ran out of the buffer.
 							}
 						}
 						break;
@@ -679,7 +687,7 @@ length:(uint32_t)length
                                 break;
                             }
                             
-                            nextoffset = blockLE * 2048 + offsetLE;
+                            nextoffset = (off_t)blockLE * 2048 + offsetLE;
                             nextlength = lengthLE;
 						}
 						break;
@@ -761,8 +769,9 @@ length:(uint32_t)length
 -(NSDate *)readLongDateAndTime
 {
 	uint8_t buffer[17];
+	buffer[16]=0; // [Xee] High Sierra has no time zone.
 	if(ishighsierra) [fh readBytes:16 toBuffer:buffer];
-	else [fh readBytes:16 toBuffer:buffer];
+	else [fh readBytes:17 toBuffer:buffer];
 	return [self parseLongDateAndTimeWithBytes:buffer];
 }
 

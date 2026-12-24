@@ -31,7 +31,7 @@
 +(BOOL)recognizeFileWithHandle:(CSHandle *)handle firstBytes:(NSData *)data name:(NSString *)name;
 
 -(void)parse;
--(void)parseDirectoryWithParent:(XADPath *)parent numberOfEntries:(int)numentries;
+-(void)parseDirectoryWithParent:(XADPath *)parent numberOfEntries:(int)numentries depth:(int)depth;
 
 -(CSHandle *)handleForEntryWithDictionary:(NSDictionary *)dict wantChecksum:(BOOL)checksum;
 -(NSString *)formatName;

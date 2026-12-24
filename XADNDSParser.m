@@ -220,6 +220,7 @@ static NSData *ConvertTiledIconToPNG(uint8_t *tiledata,uint16_t *palette);
 
 		[fh seekToFileOffset:fnt_offs+6];
 		int numdirs=[fh readUInt16LE];
+		if(numdirs>4096) [XADException raiseIllegalDataException]; // [Xee] directories[] is full then.
 
 		for(int i=0;i<numdirs;i++)
 		{

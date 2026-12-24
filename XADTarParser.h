@@ -26,6 +26,7 @@
 @interface XADTarParser:XADMacArchiveParser
 {
 	NSData *currentGlobalHeader;
+	int headerNesting;
 }
 
 +(int)requiredHeaderSize;

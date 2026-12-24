@@ -29,6 +29,7 @@
 	int numsectors,numminisectors;
 	uint32_t *sectable,*minisectable;
 	bool *secvisitedtable;
+	NSMutableIndexSet *visitedentries;
 }
 
 +(int)requiredHeaderSize;
@@ -36,7 +37,7 @@
 
 -(void)parse;
 -(XADString *)decodeFileNameWithBytes:(uint8_t *)bytes length:(int)length;
--(void)processEntry:(uint32_t)n atPath:(XADPath *)path entries:(NSArray *)entries;
+-(void)processEntry:(uint32_t)n atPath:(XADPath *)path entries:(NSArray *)entries depth:(int)depth;
 -(void)seekToSector:(uint32_t)sector;
 -(uint32_t)nextSectorAfter:(uint32_t)sector;
 

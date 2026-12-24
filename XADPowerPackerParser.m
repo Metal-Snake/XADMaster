@@ -96,6 +96,9 @@ static uint32_t GetBits(int n,const uint8_t *buffer,int *bitpos)
 static NSData *PowerPackerUnpack(NSData *packeddata,int unpackedlength)
 {
 	const uint8_t *packed=[packeddata bytes];
+	// [Xee] Four offset sizes at the start, four bytes at the end. Positions are counted in bits.
+	if([packeddata length]<8 || [packeddata length]>INT_MAX/8) [XADException raiseDecrunchException];
+	if(unpackedlength==0) return [NSData data];
 	int packedlength=[packeddata length];
 
 	NSMutableData *unpackeddata=[NSMutableData dataWithLength:unpackedlength];
@@ -146,6 +149,8 @@ static NSData *PowerPackerUnpack(NSData *packeddata,int unpackedlength)
 		}
 		else offset=GetBits(numbits,packed,&bitpos);
 
+		// [Xee] Matches may only copy what has been unpacked already.
+		if((uint32_t)offset>=unpacked+unpackedlength-dest) [XADException raiseDecrunchException];
 		for(int i=0;i<numbytes;i++)
 		{
 			if(dest<=unpacked) [XADException raiseDecrunchException];

@@ -48,6 +48,7 @@
 	[self setIsMacArchive:YES];
 
 	CSHandle *handle=[self handle];
+	off_t totalunpackedsize=0;
 
 	for(;;)
 	{
@@ -108,6 +109,11 @@
 		[fh skipBytes:2];
 		uint32_t datasize=[fh readUInt32BE];
 		uint32_t rsrcsize=[fh readUInt32BE];
+
+		// [Xee] Compressed files have to be unpacked to find the next one, and a few bytes are enough
+		// for gigabytes. This is a format from the time of floppy disks.
+		if(comp) totalunpackedsize+=(off_t)datasize+rsrcsize;
+		if(totalunpackedsize>0x20000000) [XADException raiseIllegalDataException];
 		uint32_t modification=[fh readUInt32BE];
 		uint32_t creation=[fh readUInt32BE];
 		/*int headcrc=*/[fh readUInt16BE];
@@ -117,16 +123,16 @@
 
 		if(!comp)
 		{
-			[fh skipBytes:datasize+rsrcsize];
+			[fh skipBytes:(off_t)datasize+rsrcsize];
 			int crc=[fh readUInt16BE];
 
 			datacompsize=datasize;
 			rsrccompsize=rsrcsize;
-			end=start+94+datacompsize+rsrccompsize+2;
+			end=start+94+(off_t)datacompsize+rsrccompsize+2;
 
 			datadesc=[NSMutableDictionary dictionaryWithObjectsAndKeys:
 				[NSNumber numberWithLongLong:start+94],@"Offset",
-				[NSNumber numberWithLongLong:datasize+rsrcsize],@"Length",
+				[NSNumber numberWithLongLong:(off_t)datasize+rsrcsize],@"Length",
 				[NSNumber numberWithInt:crc],@"CRC",
 			nil];
 		}
@@ -158,7 +164,7 @@
 			datadesc=[NSMutableDictionary dictionaryWithObjectsAndKeys:
 				[NSNumber numberWithLongLong:start],@"Offset",
 				[NSNumber numberWithLongLong:end-start],@"Length",
-				[NSNumber numberWithLongLong:datasize+rsrcsize+94],@"UncompressedLength",
+				[NSNumber numberWithLongLong:(off_t)datasize+rsrcsize+94],@"UncompressedLength",
 				[NSNumber numberWithInt:crc],@"CRC",
 				[NSNumber numberWithInt:crypto],@"Crypto",
 			nil];

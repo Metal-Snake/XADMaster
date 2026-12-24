@@ -144,6 +144,8 @@ static void CalculateSillyTable(int *table,int param)
 
 				compsize=ParseNumber(fh,sizebytes);
 				off_t size=ParseNumber(fh,sizebytes);
+				// [Xee] A negative size went back in the file, again and again.
+				if(compsize<0 || size<0) [XADException raiseIllegalDataException];
 
 				[dict setObject:[NSNumber numberWithLongLong:compsize] forKey:XADCompressedSizeKey];
 				[dict setObject:[NSNumber numberWithLongLong:compsize] forKey:XADSkipLengthKey];
@@ -192,7 +194,7 @@ static void CalculateSillyTable(int *table,int param)
 			handle=[[[XADDeflateHandle alloc] initWithHandle:handle length:size] autorelease];
 
 			int order[19];
-			CalculateSillyTable(order,[[dict objectForKey:XADFileSizeKey] intValue]%16);
+			CalculateSillyTable(order,(int)([[dict objectForKey:XADFileSizeKey] longLongValue]%16));
 			[(XADDeflateHandle *)handle setMetaTableOrder:order];
 		}
 		break;

@@ -47,8 +47,13 @@
 
 	[fh seekToFileOffset:firstoffset];
 
+	int numentries=0;
 	while([self shouldKeepParsing])
 	{
+		// [Xee] The entries are a linked list. Going through more of them than fit into the file means
+		// that the list is a circle, which was followed forever.
+		if(++numentries>[fh fileSize]/0x33+1) [XADException raiseIllegalDataException];
+
 		uint32_t magic=[fh readUInt32LE];
 		if(magic!=0xfdc4a7dc) [XADException raiseIllegalDataException];
 

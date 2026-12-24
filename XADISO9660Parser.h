@@ -24,6 +24,7 @@
 {
 	int blocksize;
 	BOOL isjoliet,ishighsierra;
+	NSMutableSet *visiteddirectories;
 	CSHandle *fh;
 }
 

@@ -34,6 +34,7 @@ static const int kCFBFEntryNameMaxSize = 64;
 		sectable=NULL;
 		minisectable=NULL;
 		secvisitedtable=NULL;
+		visitedentries=[NSMutableIndexSet new];
 	}
 	return self;
 }
@@ -43,6 +44,7 @@ static const int kCFBFEntryNameMaxSize = 64;
 	free(sectable);
 	free(minisectable);
 	free(secvisitedtable);
+	[visitedentries release];
 	[super dealloc];
 }
 
@@ -268,7 +270,7 @@ static const int kCFBFEntryNameMaxSize = 64;
 
 	/* Resolve directory structure */
 
-	[self processEntry:rootdirectorynode atPath:[self XADPath] entries:entries];
+	[self processEntry:rootdirectorynode atPath:[self XADPath] entries:entries depth:0];
 }
 
 -(XADString *)decodeFileNameWithBytes:(uint8_t *)bytes length:(int)length
@@ -282,7 +284,7 @@ static const int kCFBFEntryNameMaxSize = 64;
 		uint16_t c=CSUInt16LE(&bytes[i]);
 		if(c<LowChar||c>HighChar)
 		{
-			NSMutableString *filename=[NSMutableString stringWithCapacity:length/2-2];
+			NSMutableString *filename=[NSMutableString stringWithCapacity:length/2];
 			for(int i=0;i<length-2;i+=2) [filename appendFormat:@"%C",CSUInt16LE(&bytes[i])];
 			return [self XADStringWithString:filename];
 		}
@@ -308,12 +310,19 @@ static const int kCFBFEntryNameMaxSize = 64;
 	return [self XADStringWithString:filename];
 }
 
--(void)processEntry:(uint32_t)n atPath:(XADPath *)path entries:(NSArray *)entries
+-(void)processEntry:(uint32_t)n atPath:(XADPath *)path entries:(NSArray *)entries depth:(int)depth
 {
+	// [Xee] Each entry belongs to the tree once. Links in a circle, or a tree that is in fact a long
+	// list, recursed until the stack was full.
+	if(n>=[entries count] || depth>1000) [XADException raiseIllegalDataException];
+	if([entries objectAtIndex:n]==(id)[NSNull null]) [XADException raiseIllegalDataException];
+	if([visitedentries containsIndex:n]) [XADException raiseIllegalDataException];
+	[visitedentries addIndex:n];
+
 	NSMutableDictionary *entry=[entries objectAtIndex:n];
 
 	uint32_t left=[[entry objectForKey:@"CFBFLeftChild"] unsignedIntValue];
-	if(left!=0xffffffff) [self processEntry:left atPath:path entries:entries];
+	if(left!=0xffffffff) [self processEntry:left atPath:path entries:entries depth:depth+1];
 
 	XADPath *filename=[path pathByAppendingXADStringComponent:[entry objectForKey:@"CFBFFileName"]];
 	[entry setObject:filename forKey:XADFileNameKey];
@@ -323,11 +332,11 @@ static const int kCFBFEntryNameMaxSize = 64;
 	if(type==1)
 	{
 		uint32_t root=[[entry objectForKey:@"CFBFRootNode"] unsignedIntValue];
-		if(root!=0xffffffff) [self processEntry:root atPath:filename entries:entries];
+		if(root!=0xffffffff) [self processEntry:root atPath:filename entries:entries depth:depth+1];
 	}
 
 	uint32_t right=[[entry objectForKey:@"CFBFRightChild"] unsignedIntValue];
-	if(right!=0xffffffff) [self processEntry:right atPath:path entries:entries];
+	if(right!=0xffffffff) [self processEntry:right atPath:path entries:entries depth:depth+1];
 }
 
 -(int)sanitizedNameLength:(int)numnamebytes fromBuffer:(const uint8_t *)bytes
@@ -346,7 +355,7 @@ static const int kCFBFEntryNameMaxSize = 64;
 -(void)seekToSector:(uint32_t)sector
 {
 	if(sector>=numsectors) [XADException raiseIllegalDataException];
-	[[self handle] seekToFileOffset:(sector+1)*secsize];
+	[[self handle] seekToFileOffset:((off_t)sector+1)*secsize];
 }
 
 -(uint32_t)nextSectorAfter:(uint32_t)sector

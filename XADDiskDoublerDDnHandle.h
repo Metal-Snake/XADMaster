@@ -34,6 +34,8 @@
 	uint8_t buffer[0x10000];
 	uint8_t *literalptr;
 	uint16_t *offsetptr;
+	uint8_t *literalend;
+	uint16_t *offsetend;
 	off_t nextblock;
 
 	BOOL checksumcorrect,uncompressed;
@@ -44,6 +46,7 @@
 
 -(void)resetLZSSHandle;
 -(int)nextLiteralOrOffset:(int *)offsetptr andLength:(int *)lengthptr atPosition:(off_t)pos;
+-(uint8_t)nextLiteral;
 -(void)readBlockAtPosition:(off_t)pos;
 -(XADPrefixCode *)readCode;
 

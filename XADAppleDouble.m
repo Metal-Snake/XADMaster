@@ -108,11 +108,14 @@ resourceForkLength:(off_t *)resourcelengthptr extendedAttributes:(NSDictionary *
 	/*int flags=*/[fh readUInt16BE];
 	int numattrs=[fh readUInt16BE];
 
-	struct
+	// [Xee] The count comes from the file. 65535 entries took 17 MB, more than any stack has.
+	typedef struct
 	{
 		int offset,length,namelen;
 		uint8_t namebytes[256];
-	} entries[numattrs];
+	} AttributeEntry;
+	if(numattrs==0) return;
+	AttributeEntry *entries=[[NSMutableData dataWithLength:numattrs*sizeof(AttributeEntry)] mutableBytes];
 
 	for(int i=0;i<numattrs;i++)
 	{
@@ -146,10 +149,11 @@ resourceForkLength:(off_t *)resourcelengthptr extendedAttributes:(NSDictionary *
 		if(minoffset!=curroffset) [fh seekToFileOffset:minoffset];
 		NSData *data=[fh readDataOfLength:entries[minindex].length];
 
+		if(entries[minindex].namelen<1) continue; // [Xee] The length includes a terminating zero.
 		NSString *name=[[[NSString alloc] initWithBytes:entries[minindex].namebytes
 		length:entries[minindex].namelen-1 encoding:NSUTF8StringEncoding] autorelease];
 
-		[extattrs setObject:data forKey:name];
+		if(name) [extattrs setObject:data forKey:name];
 	}
 }
 

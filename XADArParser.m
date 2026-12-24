@@ -117,7 +117,7 @@ static uint64_t ParseOctal(const uint8_t *ptr,int maxlen)
 			const uint8_t *tablebytes=[filenametable bytes];
 			int tablelength=[filenametable length];
 
-			if(nameoffs>=tablelength) [XADException raiseIllegalDataException];
+			if(nameoffs<0||nameoffs>=tablelength) [XADException raiseIllegalDataException];
 
 			int endoffs=nameoffs;
 			while(endoffs<tablelength&&tablebytes[endoffs]!='\n'&&

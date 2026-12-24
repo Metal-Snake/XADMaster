@@ -56,20 +56,18 @@
 	if(literalsleft)
 	{
 		literalsleft--;
-		// TODO: check for literals left
-		return *literalptr++;
+		return [self nextLiteral];
 	}
 
 	int code=CSInputNextSymbolUsingCode(input,lengthcode);
 	if(code==0)
 	{
-		// TODO: check for literals left
-		return *literalptr++;
+		return [self nextLiteral];
 	}
 	else if(code<128)
 	{
 		int length=code+2;
-		// TODO: check for offsets left
+		if(offsetptr>=offsetend) [XADException raiseIllegalDataException]; // [Xee]
 		int offset=*offsetptr++;
 
 		if(offset>pos) [XADException raiseIllegalDataException];
@@ -81,14 +79,21 @@
 	}
 	else
 	{
+		if(code>128+16) [XADException raiseIllegalDataException]; // [Xee] Blocks have 64 kB.
 		int length=1<<(code-128);
 
 		if(pos+length>blockend) length=(int)(blockend-pos);
-		// TODO: check for literals left
 
 		literalsleft=length-1;
-		return *literalptr++;
+		return [self nextLiteral];
 	}
+}
+
+// [Xee] The codes can ask for more literals than the block contains.
+-(uint8_t)nextLiteral
+{
+	if(literalptr>=literalend) [XADException raiseIllegalDataException];
+	return *literalptr++;
 }
 
 -(void)readBlockAtPosition:(off_t)pos
@@ -164,10 +169,12 @@
 	off_t lengthstart=literalstart+literalcompsize;
 	nextblock=lengthstart+lengthcompsize;
 
-	if(numliterals+numoffsets*2>sizeof(buffer)) [XADException raiseIllegalDataException];
+	if(((numliterals+1)&~1)+numoffsets*2>sizeof(buffer)) [XADException raiseIllegalDataException];
 
 	literalptr=buffer;
-	offsetptr=(uint16_t *)&buffer[numliterals];
+	literalend=&buffer[numliterals];
+	offsetptr=(uint16_t *)&buffer[(numliterals+1)&~1]; // [Xee] Aligned.
+	offsetend=offsetptr+numoffsets;
 
 	XADPrefixCode *offsetcode=[self readCode];
 

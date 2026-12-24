@@ -160,7 +160,7 @@ static NSMutableData *DecodeSPB(CSHandle *fh,uint32_t length)
 	uint8_t *bytes=[data mutableBytes];
 	uint8_t *pixels=&bytes[54];
 
-	CSInputBuffer *input=CSInputBufferAlloc(fh,(int)[fh fileSize]);
+	CSInputBuffer *input=CSInputBufferAlloc(fh,16384); // [Xee] Was the size of the file, even if that is 0.
 
 	@try
 	{
@@ -225,7 +225,10 @@ static void SetSPBPixel(uint8_t *pixels,int bytesperrow,int width,int height,int
 static NSMutableData *MakeBMPContainer(int width,int height,uint32_t length,int *bytesperrowptr)
 {
 	int bytesperrow=((width*3)+3)&~3;
-	int bmpsize=54+bytesperrow*height;
+	// [Xee] The size overflowed for big pictures, and the pixels were written behind the end of a much
+	// too small buffer. width*height has to fit into an int as well.
+	int64_t bmpsize=54+(int64_t)bytesperrow*height;
+	if(bmpsize>INT_MAX) [XADException raiseIllegalDataException];
 	if(length>bmpsize) bmpsize=length;
 	NSMutableData *data=[NSMutableData dataWithLength:bmpsize];
 	uint8_t *bytes=[data mutableBytes];
@@ -233,7 +236,7 @@ static NSMutableData *MakeBMPContainer(int width,int height,uint32_t length,int 
 	bytes[0]='B';
 	bytes[1]='M';
 
-	CSSetInt32LE(&bytes[2],bmpsize); // FILESIZE
+	CSSetInt32LE(&bytes[2],(int32_t)bmpsize); // FILESIZE
 	CSSetInt32LE(&bytes[10],54); // OFFSET
 	CSSetInt32LE(&bytes[14],40); // BLOCKSIZE
 	CSSetInt32LE(&bytes[18],width); // WIDTH

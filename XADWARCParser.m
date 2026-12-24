@@ -83,6 +83,9 @@
 		long long length=0;
 		[scanner scanLongLong:&length];
 
+		// [Xee] A negative length would lead back to a record that has already been read, forever.
+		if(length<0||length>CSHandleMaxLength-4-contentstart) [XADException raiseIllegalDataException];
+
 		off_t endofrecord=contentstart+length;
 
 		[record setObject:[NSNumber numberWithLongLong:contentstart] forKey:@"ContentStart"];
@@ -98,7 +101,7 @@
 		}
 
 		[recordarray addObject:record];
-		[records setObject:record forKey:recordid];
+		if(recordid) [records setObject:record forKey:recordid];
 
 		[fh seekToFileOffset:endofrecord+4];
 
@@ -117,7 +120,7 @@
 	{
 		NSString *type=[record objectForKey:@"WARC-Type"];
 		NSArray *headers=[record objectForKey:@"HTTPHeaders"];
-		NSString *status=[headers objectAtIndex:0];
+		NSString *status=[headers count]?[headers objectAtIndex:0]:nil;
 
 		if([type isEqual:@"response"])
 		if([status matchedByPattern:@"^HTTP/[0-9]+\\.[0-9]+ 200"])
@@ -175,7 +178,7 @@
 		if(request)
 		{
 			NSArray *requestheaders=[request objectForKey:@"HTTPHeaders"];
-			[dict setObject:requestheaders forKey:@"WARCRequestHeaders"];
+			if(requestheaders) [dict setObject:requestheaders forKey:@"WARCRequestHeaders"];
 
 			NSNumber *requeststartnum=[request objectForKey:@"HTTPBodyStart"];
 			NSNumber *requestlengthnum=[request objectForKey:@"HTTPBodyLength"];
@@ -264,6 +267,9 @@
 	[components replaceObjectAtIndex:0 withObject:host];
 
 	if([[components lastObject] isEqual:@"/"]) [components removeLastObject];
+
+	// [Xee] The directory tree is walked recursively.
+	if([components count]>256) return nil;
 
 	// TODO: Better processing of the path, handling escapes and such.
 

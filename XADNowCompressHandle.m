@@ -197,7 +197,8 @@ firstOffset:(uint32_t)firstoffset delta:(int32_t)delta
 
 -(int)produceBlockAtOffset:(off_t)pos
 {
-	if(nextblock>=numblocks)
+	// [Xee] A file can consist of no blocks at all, so look for the next one that has any.
+	while(nextblock>=numblocks)
 	{
 		if(![self readNextFileHeader]) return 0;
 	}
@@ -260,6 +261,7 @@ firstOffset:(uint32_t)firstoffset delta:(int32_t)delta
 		}
 	}
 
+	if(outlength>0x8000) [XADException raiseDecrunchException]; // [Xee]
 	memmove(outblock,outblock+outlength,0x8000);
 	// Absurdity, part 2.
 	if(flags&0x10000) memcpy(dictionarycache,outblock,0x8000);

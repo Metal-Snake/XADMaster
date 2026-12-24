@@ -102,7 +102,7 @@
 	else
 	{
 		index=((parentcode+byte)|0x0800)&0xffff;
-		index=(index*index>>6)&0xfff;
+		index=((uint32_t)index*(uint32_t)index>>6)&0xfff; // [Xee] Overflows an int.
 	}
 
 	if(table[index].used) // Check for collision.

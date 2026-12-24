@@ -44,9 +44,11 @@
 }
 
 
-static void BuildCodeFromTree(XADPrefixCode *code,int *tree,int node,int numnodes,int depth)
+static void BuildCodeFromTree(XADPrefixCode *code,int *tree,int node,int numnodes,int depth,int *nodesleft)
 {
-	if(depth>64) [XADException raiseDecrunchException];
+	// [Xee] Each node is used once in a real tree. Nodes that point to themselves double the
+	// work with each level, so the depth alone does not limit it.
+	if(depth>64||--*nodesleft<0) [XADException raiseDecrunchException];
 
 	if(node<0)
 	{
@@ -55,9 +57,9 @@ static void BuildCodeFromTree(XADPrefixCode *code,int *tree,int node,int numnode
 	else if(2*node+1<numnodes)
 	{
 		[code startZeroBranch];
-		BuildCodeFromTree(code,tree,tree[2*node],numnodes,depth+1);
+		BuildCodeFromTree(code,tree,tree[2*node],numnodes,depth+1,nodesleft);
 		[code startOneBranch];
-		BuildCodeFromTree(code,tree,tree[2*node+1],numnodes,depth+1);
+		BuildCodeFromTree(code,tree,tree[2*node+1],numnodes,depth+1,nodesleft);
 		[code finishBranches];
 	}
 	else
@@ -84,7 +86,8 @@ static void BuildCodeFromTree(XADPrefixCode *code,int *tree,int node,int numnode
 	code=[XADPrefixCode new];
 
 	[code startBuildingTree];
-	BuildCodeFromTree(code,nodes,0,numnodes,0);
+	int nodesleft=2*numnodes+2;
+	BuildCodeFromTree(code,nodes,0,numnodes,0,&nodesleft);
 }
 
 -(uint8_t)produceByteAtOffset:(off_t)pos

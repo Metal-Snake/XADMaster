@@ -224,6 +224,9 @@
 
 	uint64_t size = [XADTarParser readOctalNumberInRangeFromBuffer:NSMakeRange(124,12) buffer:header];
 	
+	// [Xee] A negative size would lead back to a header that has already been read, forever.
+	if(size>CSHandleMaxLength/2) [XADException raiseIllegalDataException];
+
 	[dict setObject:[NSNumber numberWithLongLong:size] forKey:XADFileSizeKey];
 	[dict setObject:[NSNumber numberWithLongLong:(size+(512-size%512))] forKey:XADCompressedSizeKey];
 	[dict setObject:[NSNumber numberWithLongLong:size] forKey:XADDataLengthKey];
@@ -299,8 +302,8 @@
 		if(next_pair_size < 1 || (NSInteger)next_pair_size > (NSInteger)[header length] - position)
 			[XADException raiseIllegalDataException];
 		int next_pair_offset = position + next_pair_size;
-		char key_val_pair[next_pair_size];
-		memset( key_val_pair, '\0', next_pair_size );
+		// [Xee] On the heap, as the size is only limited by that of the file.
+		char *key_val_pair = [[NSMutableData dataWithLength:next_pair_size] mutableBytes];
 		[header getBytes:key_val_pair range:NSMakeRange(position,next_pair_size - 1)];
 
 		// Parse the pair into key/value.
@@ -311,10 +314,10 @@
 			position++;
 			read_length++;
 		}
-		char key[read_length + 1];
+		char *key = [[NSMutableData dataWithLength:read_length + 1] mutableBytes];
 		memcpy( key, key_val_pair, read_length );
 		key[read_length] = '\0';
-		char value[max_len - read_length + 1];
+		char *value = [[NSMutableData dataWithLength:max_len - read_length + 1] mutableBytes];
 		memcpy( value, key_val_pair + read_length + 1, (max_len - read_length) );
 		value[(max_len - read_length)] = '\0';		
 
@@ -417,6 +420,12 @@
 	offset += size;
 	offset += (offset % 512 == 0 ? 0 : 512 - (offset % 512) );
 
+	// [Xee] Extended headers are parsed by calling this method again for the header that follows.
+	// There is one, or two with a global header, but a damaged file can contain thousands.
+	if( headerNesting > 32 ) {
+		[XADException raiseIllegalDataException];
+	}
+
 	switch( typeFlag ) {
 		// Device files
 		case '3':
@@ -446,7 +455,9 @@
 			NSData *header = [handle readDataOfLength:512];
 			[dict removeAllObjects];
 			[self parseGenericTarHeader:header toDict:dict];
-			[self parseUstarTarHeader:header toDict:dict];
+			headerNesting++;
+			@try { [self parseUstarTarHeader:header toDict:dict]; }
+			@finally { headerNesting--; }
 		} break;
 
 		// POSIX.2001 extended header.
@@ -459,7 +470,9 @@
 			NSData *header = [handle readDataOfLength:512];
 			[dict removeAllObjects];
 			[self parseGenericTarHeader:header toDict:dict];
-			[self parseUstarTarHeader:header toDict:dict];
+			headerNesting++;
+			@try { [self parseUstarTarHeader:header toDict:dict]; }
+			@finally { headerNesting--; }
 
 			// Parse extended header.
 			[self parsePaxTarHeader:extendedHeader toDict:dict];
@@ -494,7 +507,14 @@
 		NSData *header = [handle readDataOfLength:512];
 		[dict removeAllObjects];
 		[self parseGenericTarHeader:header toDict:dict];
-		[self parseGnuTarHeader:header toDict:dict];
+
+		// [Xee] See parseUstarTarHeader.
+		if( headerNesting > 32 ) {
+			[XADException raiseIllegalDataException];
+		}
+		headerNesting++;
+		@try { [self parseGnuTarHeader:header toDict:dict]; }
+		@finally { headerNesting--; }
 
 		// Set the proper key.
 		if( typeFlag == 'L' ) {
