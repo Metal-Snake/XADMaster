@@ -31,7 +31,7 @@
 		parser=parentparser;
 		files=[filearray retain];
 
-		InitializeLZSS(&lzss,0x400000);
+		if(!InitializeLZSS(&lzss,0x400000)) [XADException raiseOutOfMemoryException];
 
 		maincode=nil;
 		offsetcode=nil;
@@ -87,6 +87,7 @@
 
 -(int)produceBlockAtOffset:(off_t)pos
 {
+	tryagain:
 	if(startnewfile)
 	{
         // We need to skip empty entries.
@@ -106,7 +107,8 @@
 
 	if(lastend==filterstart)
 	{
-		XADRAR30Filter *firstfilter=[stack objectAtIndex:0];
+		// [Xee] Unpacking the data for this filter can bring a new one that clears the stack.
+		XADRAR30Filter *firstfilter=[[[stack objectAtIndex:0] retain] autorelease];
 		off_t start=filterstart;
 		int length=[firstfilter length];
 
@@ -181,12 +183,14 @@
 
 		off_t actualend=[self expandToPosition:end];
 
-		[self setBlockPointer:LZSSWindowPointerForPosition(&lzss,pos)];
+		// [Xee] Not pos: That differs from start once a filter has changed the length of its data,
+		// and the block could then reach over the end of the window.
+		[self setBlockPointer:LZSSWindowPointerForPosition(&lzss,start)];
 
 		lastend=actualend;
 
 		// Check if we immediately hit a new filter or file edge, and try again.
-		if(actualend==start) return [self produceBlockAtOffset:pos];
+		if(actualend==start) goto tryagain; // [Xee] No recursion, there can be thousands of files.
 		else return (int)(actualend-start);
 	}
 }
@@ -420,7 +424,7 @@
 
 		int maxalloc;
 		if(flags&0x20) maxalloc=CSInputNextByte(input);
-		//else check if memory allocated at all else die
+		else if(!alloc) [XADException raiseDecrunchException]; // [Xee] There is no model to continue with.
 
 		if(flags&0x40) ppmescape=CSInputNextByte(input);
 
@@ -434,6 +438,7 @@
 
 			FreeSubAllocatorVariantH(alloc);
 			alloc=CreateSubAllocatorVariantH((maxalloc+1)<<20);
+			if(!alloc) [XADException raiseOutOfMemoryException];
 
 			StartPPMdModelVariantH(&ppmd,(PPMdReadFunction *)CSInputNextByte,input,alloc,maxorder,NO);
 		}
@@ -538,8 +543,8 @@
 
 -(void)readFilterFromPPMd
 {
-	// TODO: handle errors from NextPPMdVariantHByte()?
 	int flags=NextPPMdVariantHByte(&ppmd);
+	if(flags<0) [XADException raiseInputException];
 
 	int length=(flags&7)+1;
 	if(length==7) length=NextPPMdVariantHByte(&ppmd)+7;
@@ -548,6 +553,7 @@
 		length=NextPPMdVariantHByte(&ppmd)<<8;
 		length|=NextPPMdVariantHByte(&ppmd);
 	}
+	if(length<=0) [XADException raiseInputException]; // [Xee] The model returns -1 for errors.
 
 	uint8_t code[length];
 	for(int i=0;i<length;i++) code[i]=NextPPMdVariantHByte(&ppmd);

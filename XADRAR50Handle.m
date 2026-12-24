@@ -88,6 +88,7 @@ static uint32_t ReadFilterInteger(CSInputBuffer *input);
 
 -(int)produceBlockAtOffset:(off_t)pos
 {
+	tryagain:
 	if(startnewfile)
 	{
 		NSDictionary *dict=[files objectAtIndex:file];
@@ -108,6 +109,9 @@ static uint32_t ReadFilterInteger(CSInputBuffer *input);
 
 	off_t nextfilterstart=CSHandleMaxLength;
 	if([filters count]) nextfilterstart=[(XADRAR50Filter *)[filters objectAtIndex:0] start];
+
+	// [Xee] A filter for data that has already been returned can not be applied any more.
+	if(nextfilterstart<pos) [XADException raiseIllegalDataException];
 
 	if(pos==nextfilterstart)
 	{
@@ -140,7 +144,10 @@ static uint32_t ReadFilterInteger(CSInputBuffer *input);
 	}
 	else
 	{
+		// [Xee] Never more than half of the window: The last match may go beyond the end, and
+		// must not overwrite the start of the block.
 		off_t end=pos+0x40000;
+		if(end>pos+(off_t)(LZSSWindowSize(&lzss)/2)) end=pos+LZSSWindowSize(&lzss)/2;
 		off_t windowend=NextLZSSWindowEdgeAfterPosition(&lzss,pos);
 		if(end>windowend) end=windowend;
 		if(end>nextfilterstart) end=nextfilterstart; // Make sure we stop when we reach a filter.
@@ -150,7 +157,7 @@ static uint32_t ReadFilterInteger(CSInputBuffer *input);
 		[self setBlockPointer:LZSSWindowPointerForPosition(&lzss,pos)];
 
 		// Check if we immediately hit a new filter or file edge, and try again.
-		if(actualend==pos) return [self produceBlockAtOffset:pos];
+		if(actualend==pos) goto tryagain; // [Xee] No recursion, there can be thousands of files.
 		else return (int)(actualend-pos);
 	}
 }

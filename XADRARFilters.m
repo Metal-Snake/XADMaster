@@ -23,6 +23,13 @@
 #import "RARAudioDecoder.h"
 
 static void RARDeltaFilter(uint8_t *src,uint8_t *dest,size_t length,int numchannels);
+
+// [Xee] Length and number of channels come from the archive. The limit for the channels is
+// the one of unrar. Without the checks a negative length wrote far outside of the memory.
+static BOOL AreFilterParametersValid(int length,int numchannels)
+{
+	return length>=0&&length<=RARProgramWorkSize/2&&numchannels>=1&&numchannels<=1024;
+}
 static void RARE8E9Filter(uint8_t *memory,size_t length,off_t filepos,bool handlee9,bool wrapposition);
 static void RARARMFilter(uint8_t *memory,size_t length,off_t filepos);
 
@@ -105,7 +112,7 @@ startPosition:(off_t)startpos length:(int)length
 	int numchannels=[invocation initialRegisterState:0];
 	uint8_t *memory=[vm memory];
 
-	if(length>RARProgramWorkSize/2) return;
+	if(!AreFilterParametersValid(length,numchannels)) [XADException raiseIllegalDataException];
 
 	filteredblockaddress=length;
 	filteredblocklength=length;
@@ -128,7 +135,7 @@ startPosition:(off_t)startpos length:(int)length
 	int numchannels=[invocation initialRegisterState:0];
 	uint8_t *memory=[vm memory];
 
-	if(length>RARProgramWorkSize/2) return;
+	if(!AreFilterParametersValid(length,numchannels)) [XADException raiseIllegalDataException];
 
 	filteredblockaddress=length;
 	filteredblocklength=length;

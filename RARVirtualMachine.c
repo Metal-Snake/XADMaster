@@ -189,8 +189,12 @@ bool ExecuteRARCode(RARVirtualMachine *self,RAROpcode *opcodes,int numopcodes)
 //#define Debug() ({ printf("%d %04lx %s\t%08x ",count++,opcode-opcodes,DescribeRAROpcode(opcode),flags); for(int i=0;i<8;i++) printf("%08x(%08x) ",self->registers[i],RARVirtualMachineRead32(self,self->registers[i])); printf("\n"); })
 #define Debug() ({ })
 
-#define NextInstruction() ({ opcode++; Debug(); goto *opcode->instructionlabel; })
-#define Jump(offs) ({ uint32_t o=(offs); if(o>=numopcodes) return false; opcode=&opcodes[o]; Debug(); goto *opcode->instructionlabel; })
+// [Xee] The most instructions one filter may execute, the same number as in unrar.
+// A program in a damaged archive could run forever.
+#define MaximumNumberOfInstructions 25000000
+
+#define NextInstruction() ({ if(--instructionsleft<=0) return false; opcode++; Debug(); goto *opcode->instructionlabel; })
+#define Jump(offs) ({ uint32_t o=(offs); if(--instructionsleft<=0) return false; if(o>=numopcodes) return false; opcode=&opcodes[o]; Debug(); goto *opcode->instructionlabel; })
 
 static bool RunVirtualMachineOrGetLabels(RARVirtualMachine *self,
 RAROpcode *opcodes,int numopcodes,void ***instructionlabels)
@@ -247,6 +251,7 @@ RAROpcode *opcodes,int numopcodes,void ***instructionlabels)
 
 	RAROpcode *opcode;
 	uint32_t flags=self->flags;
+	int instructionsleft=MaximumNumberOfInstructions;
 
 	Jump(0);
 

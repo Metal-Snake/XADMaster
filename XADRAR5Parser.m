@@ -180,8 +180,10 @@ static inline BOOL IsZeroHeaderBlock(RAR5HeaderBlock block) { return IsZeroBlock
 			// seek to a non-advancing offset, re-reading the same block forever (a hang / DoS,
 			// found by fuzzing). Require each block to start strictly after the previous one.
 			// See MODERNIZATION.md.
-			if(block.start<=lastblockstart) break;
-			lastblockstart=block.start;
+			// [Xee] With encrypted headers, block.start is a position in the decrypted header.
+			off_t blockstart=block.outerstart?block.outerstart:block.start;
+			if(blockstart<=lastblockstart) break;
+			lastblockstart=blockstart;
 
 			CSHandle *handle=block.fh;
 
@@ -265,6 +267,8 @@ static inline BOOL IsZeroHeaderBlock(RAR5HeaderBlock block) { return IsZeroBlock
 						//uint32_t extracrc=[handle readUInt32LE];
 					}
 
+					[headerkey release];
+					headerkey=nil;
 					headerkey=[[self encryptionKeyForPassword:[self password]
 					salt:salt strength:strength passwordCheck:passcheck] retain];
 
@@ -434,6 +438,10 @@ inputParts:(NSArray *)parts isCorrupted:(BOOL)iscorrupted
 		{
 			uint64_t size=ReadRAR5VInt(handle);
 			off_t start=[handle offsetInFile];
+
+			// [Xee] A size beyond the end of the header could lead back to this record, forever.
+			if(start>=extraend||size>(uint64_t)(extraend-start)) break;
+
 			uint64_t type=ReadRAR5VInt(handle);
 
 			switch(type)

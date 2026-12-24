@@ -548,6 +548,9 @@ NSLog(@"%04x %04x %s",~crc&0xffff,block.crc,(~crc&0xffff)==block.crc?"<-------":
 
 -(void)skipBlock:(RARBlock)block
 {
+	// [Xee] A negative size would lead back to a block that has already been read, forever.
+	if(block.datasize<0||block.datasize>CSHandleMaxLength-block.datastart) [XADException raiseIllegalDataException];
+
 	[[self handle] seekToFileOffset:block.datastart+block.datasize];
 }
 
@@ -861,6 +864,7 @@ name:(NSString *)name propertiesToAdd:(NSMutableDictionary *)props
 
 	const uint8_t *header=FindSignature(bytes,length);
 	if(!header) return nil; // Shouldn't happen
+	if(length-(header-bytes)<12) return nil; // [Xee] The flags are missing.
 
 	uint16_t flags=CSUInt16LE(&header[10]);
 

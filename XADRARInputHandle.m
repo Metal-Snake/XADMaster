@@ -94,6 +94,8 @@
 	off_t offset=[[dict objectForKey:@"Offset"] longLongValue];
 	off_t length=[[dict objectForKey:@"InputLength"] longLongValue];
 
+	if(length<0) [XADException raiseIllegalDataException]; // [Xee]
+
 	[parent seekToFileOffset:offset];
 	partend+=length;
 
