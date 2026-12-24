@@ -663,6 +663,9 @@ compressedSizePointer:(off_t *)compsizeptr allowUnicodePath:(BOOL)allowunicode;
 					}
 					else
 					{
+						// [Xee] A negative size would lead back to an entry that has already
+						// been read, forever.
+						if(compsize<0||compsize>CSHandleMaxLength-dataoffset) [XADException raiseIllegalDataException];
 						next=dataoffset+compsize;
 					}
 

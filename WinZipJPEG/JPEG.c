@@ -166,6 +166,7 @@ int ParseWinZipJPEGMetadata(WinZipJPEGMetadata *self,const void *bytes,size_t le
 			{
 				int size=ParseSize(ptr,end);
 				if(!size) return WinZipJPEGMetadataParsingFailed;
+				if(size<4) return WinZipJPEGMetadataParsingFailed; // [Xee]
 				const uint8_t *next=ptr+size;
 
 				self->restartinterval=ParseUInt16(&ptr[2]);
@@ -191,6 +192,7 @@ int ParseWinZipJPEGMetadata(WinZipJPEGMetadata *self,const void *bytes,size_t le
 
 				if(self->numcomponents<1 || self->numcomponents>4) return WinZipJPEGMetadataParsingFailed;
 				if(size<8+self->numcomponents*3) return WinZipJPEGMetadataParsingFailed;
+				if(self->width==0||self->height==0) return WinZipJPEGMetadataParsingFailed; // [Xee]
 
 				self->maxhorizontalfactor=1;
 				self->maxverticalfactor=1;
@@ -203,6 +205,13 @@ int ParseWinZipJPEGMetadata(WinZipJPEGMetadata *self,const void *bytes,size_t le
 					self->components[i].horizontalfactor=ptr[9+i*3]>>4;
 					self->components[i].verticalfactor=ptr[9+i*3]&0x0f;
 					int quantizationindex=ptr[10+i*3];
+
+					// [Xee] The limits of the JPEG format. The numbers are used without further checks.
+					if(quantizationindex>=4) return WinZipJPEGMetadataParsingFailed;
+					if(self->components[i].horizontalfactor<1||self->components[i].horizontalfactor>4
+					||self->components[i].verticalfactor<1||self->components[i].verticalfactor>4)
+					return WinZipJPEGMetadataParsingFailed;
+
 					self->components[i].quantizationtable=&self->quantizationtables[quantizationindex];
 
 					if(self->components[i].horizontalfactor>self->maxhorizontalfactor)
@@ -271,6 +280,11 @@ int ParseWinZipJPEGMetadata(WinZipJPEGMetadata *self,const void *bytes,size_t le
 
 					int dcindex=ptr[4+i*2]>>4;
 					int acindex=ptr[4+i*2]&0x0f;
+
+					// [Xee] There are only four tables, and the decoder divides by the quantization values.
+					if(dcindex>=4||acindex>=4) return WinZipJPEGMetadataParsingFailed;
+					for(int j=0;j<64;j++) if(component->quantizationtable->c[j]<=0) return WinZipJPEGMetadataParsingFailed;
+
 					self->scancomponents[i].dctable=&self->huffmantables[0][dcindex];
 					self->scancomponents[i].actable=&self->huffmantables[1][acindex];
 

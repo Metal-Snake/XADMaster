@@ -145,7 +145,7 @@ int ReadNextWinZipJPEGBundle(WinZipJPEGDecompressor *self)
 	}
 
 	// Allocate space for the uncompressed metadata.
-	self->metadatabytes=malloc(uncompressedsize);
+	self->metadatabytes=calloc(1,uncompressedsize); // [Xee] The LZMA data can be shorter.
 	if(!self->metadatabytes) return WinZipJPEGOutOfMemoryError;
 	self->metadatalength=uncompressedsize;
 
