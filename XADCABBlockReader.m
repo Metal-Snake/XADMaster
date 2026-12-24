@@ -128,7 +128,7 @@ uncompressedLength:(int *)uncompptr
 		// Can this happen? Not sure, supporting it anyway.
 		currentblock=0;
 		currentfolder++;
-		[parent seekToFileOffset:offsets[currentfolder]];
+		if(currentfolder<numfolders) [parent seekToFileOffset:offsets[currentfolder]]; // [Xee]
 	}
 
 	if(compptr) *compptr=totalbytes;

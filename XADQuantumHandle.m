@@ -107,7 +107,7 @@ static void UpdateQuantumModel(QuantumModel *model,int index);
 	InitQuantumCoder(&coder,input);
 
 //	int dicpos=pos&dictionarymask;
-	int end=(int)LZSSPosition(&lzss)+uncomplength;
+	int64_t end=LZSSPosition(&lzss)+uncomplength;
 
 	[self setBlockPointer:CurrentLZSSWindowPointer(&lzss)];
 

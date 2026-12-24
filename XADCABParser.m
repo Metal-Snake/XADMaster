@@ -153,6 +153,7 @@ static CSHandle *FindHandleForName(NSData *namedata,NSString *dirname,NSArray *d
 	for(;;)
 	{
 		CABHeader head=ReadCABHeader(fh);
+		off_t totalblocks=0;
 
 		for(int i=0;i<head.numfolders;i++)
 		{
@@ -160,6 +161,11 @@ static CSHandle *FindHandleForName(NSData *namedata,NSString *dirname,NSArray *d
 			int numblocks=[fh readUInt16LE];
 			int method=[fh readUInt16LE];
 			[fh skipBytes:head.folderextsize];
+
+			// [Xee] All blocks are gone through further down. If thousands of folders share the same
+			// blocks, that takes hours. Blocks have a header of eight bytes, and do not overlap.
+			totalblocks+=numblocks;
+			if(totalblocks>[fh fileSize]/8) [XADException raiseIllegalDataException];
 
 			XADCABBlockReader *blocks;
 			if(i==0&&[folders count]==1) // Continuing a folder from last volume
@@ -327,8 +333,11 @@ static CSHandle *FindHandleForName(NSData *namedata,NSString *dirname,NSArray *d
 	{
 		case 0: return [[[XADCABCopyHandle alloc] initWithBlockReader:blocks] autorelease];
 		case 1: return [[[XADMSZipHandle alloc] initWithBlockReader:blocks] autorelease];
-		case 2: return [[[XADQuantumHandle alloc] initWithBlockReader:blocks windowBits:(method>>8)&0x1f] autorelease];
-		case 3: return [[[XADMSLZXHandle alloc] initWithBlockReader:blocks windowBits:(method>>8)&0x1f] autorelease];
+		// [Xee] Other window sizes do not exist, and would not fit the tables of the decoders.
+		case 2: if(((method>>8)&0x1f)<10||((method>>8)&0x1f)>21) return nil;
+			return [[[XADQuantumHandle alloc] initWithBlockReader:blocks windowBits:(method>>8)&0x1f] autorelease];
+		case 3: if(((method>>8)&0x1f)<15||((method>>8)&0x1f)>21) return nil;
+			return [[[XADMSLZXHandle alloc] initWithBlockReader:blocks windowBits:(method>>8)&0x1f] autorelease];
 		default:
 			[self reportInterestingFileWithReason:@"Unsupported compression method %d",method&0x0f];
 			return nil;
