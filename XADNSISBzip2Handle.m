@@ -153,7 +153,7 @@ static int get_next_block(bunzip_data *bd)
 	for(i=0; i<groupCount; i++) mtfSymbol[i] = i;
 	for(i=0; i<nSelectors; i++) {
 		/* Get next value */
-		for(j=0;get_bits(bd,1);j++) if (j>=groupCount) return RETVAL_DATA_ERROR;
+		for(j=0;get_bits(bd,1);j++) if (j>=groupCount-1) return RETVAL_DATA_ERROR; // [Xee] Was one too many.
 		/* Decode MTF to get the next selector */
 		uc = mtfSymbol[j];
 		for(;j;j--) mtfSymbol[j] = mtfSymbol[j-1];
@@ -212,8 +212,8 @@ static int get_next_block(bunzip_data *bd)
 		/* Note that minLen can't be smaller than 1, so we adjust the base
 		   and limit array pointers so we're not always wasting the first
 		   entry.  We do this again when using them (during symbol decoding).*/
-		base=hufGroup->base-1;
-		limit=hufGroup->limit-1;
+		base=&hufGroup->base[0]; base--;
+		limit=&hufGroup->limit[0]; limit--;
 		/* Calculate permute[].  Concurently, initialize temp[] and limit[]. */
 		pp=0;
 		for(i=minLen;i<=maxLen;i++) {
@@ -261,8 +261,8 @@ static int get_next_block(bunzip_data *bd)
 			symCount=GROUP_SIZE-1;
 			if(selector>=nSelectors) return RETVAL_DATA_ERROR;
 			hufGroup=bd->groups+selectors[selector++];
-			base=hufGroup->base-1;
-			limit=hufGroup->limit-1;
+			base=&hufGroup->base[0]; base--;
+			limit=&hufGroup->limit[0]; limit--;
 		}
 		/* Read next huffman-coded symbol. */
 		/* Note: It is far cheaper to read maxLen bits and back up than it is
@@ -312,6 +312,9 @@ got_huff_bits:
 			   the basic or 0/1 method (except all bits 0, which would use no
 			   symbols, but a run of length 0 doesn't mean anything in this
 			   context).  Thus space is saved. */
+			/* [Xee] Stop before the count overflows. A negative one passed the check
+			   below, and filled all of the memory behind the buffer. */
+			if(runPos > dbufSize) return RETVAL_DATA_ERROR;
 			t += (runPos << nextSym); /* +runPos if RUNA; +2*runPos if RUNB */
 			runPos <<= 1;
 			continue;

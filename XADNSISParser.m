@@ -456,10 +456,15 @@ newDateTimeOrder:(BOOL)neworder
 	const uint8_t *bytes=[header bytes];
 	int length=[header length];
 	XADPath *dir=[self XADPath];
+
+	// [Xee] These come right from the file.
+	if(startoffs<0 || endoffs<0 || stringoffs<0 || stringendoffs<stringoffs || stringoffs>length)
+	[XADException raiseIllegalDataException];
+
 	NSMutableArray *files=[NSMutableArray array];
 	NSMutableArray *dirs=[NSMutableArray array];
 
-	for(int i=startoffs;i<endoffs&&i+24<=length;i+=4*stride)
+	for(int i=startoffs;i<endoffs&&i<=length-4*MAX(stride,6);i+=4*stride)
 	{
 		int opcode=CSUInt32LE(bytes+i);
 		uint32_t args[6]={0};
@@ -524,6 +529,7 @@ newDateTimeOrder:(BOOL)neworder
 		if(opcode==diropcode)
 		{
 			if(args[1]==dirarg && args[2]==0 && args[3]==0 && args[4]==0)
+			if(args[0]<stringendoffs-stringoffs) // [Xee]
 			{
 				dir=[self expandAnyPathWithOffset:args[0] unicode:unicode header:header
 				stringStartOffset:stringoffs stringEndOffset:stringendoffs currentPath:dir];
@@ -540,6 +546,7 @@ newDateTimeOrder:(BOOL)neworder
 		if(opcode==assignopcode)
 		{
 			if(args[0]==31||args[0]==29)
+			if(args[1]<stringendoffs-stringoffs) // [Xee]
 			{
 				_outdir=[self expandAnyPathWithOffset:args[1] unicode:(BOOL)unicode header:header
 				stringStartOffset:stringoffs stringEndOffset:stringendoffs currentPath:dir];
@@ -554,7 +561,8 @@ newDateTimeOrder:(BOOL)neworder
 	[dirs sortUsingFunction:CompareEntryFileNames context:NULL];
   
 	// Filter out duplicate directory entries
-	NSMutableDictionary *lastdir=[dirs objectAtIndex:0];
+	// [Xee] Either of the lists can be empty, and asking for its first object ended everything.
+	NSMutableDictionary *lastdir=[dirs count]?[dirs objectAtIndex:0]:nil;
 	for(int i=1;i<[dirs count];i++)
 	{
 		NSMutableDictionary *dict=[dirs objectAtIndex:i];
@@ -570,7 +578,7 @@ newDateTimeOrder:(BOOL)neworder
 	}
 
 	// Filter out duplicate entries
-	NSMutableDictionary *lastfile=[files objectAtIndex:0];
+	NSMutableDictionary *lastfile=[files count]?[files objectAtIndex:0]:nil;
 	for(int i=1;i<[files count];i++)
 	{
 		NSMutableDictionary *dict=[files objectAtIndex:i];
@@ -596,35 +604,56 @@ newDateTimeOrder:(BOOL)neworder
 	while((dict=[enumerator nextObject])) [self addEntryWithDictionary:dict];
 }
 
+// [Xee] This took one entry after the other out of the array and called itself for the rest, once for
+// each name of a block. Thousands of names overflowed the stack, and took very long.
 -(void)makeEntryArrayStrictlyIncreasing:(NSMutableArray *)array
 {
-	if([array count]<2) return;
+	NSMutableArray *result=[NSMutableArray arrayWithCapacity:[array count]];
 
-	NSMutableArray *rest=[NSMutableArray array];
-	NSMutableDictionary *last=[array objectAtIndex:0];
-	NSValue *first=[NSValue valueWithNonretainedObject:last];
-	for(int i=1;i<[array count];i++)
+	// The array is sorted by offset, so entries for the same block are next to each other. Find where
+	// each of these groups starts.
+	NSMutableArray *groups=[NSMutableArray array];
+	NSNumber *lastoffset=nil;
+	NSEnumerator *enumerator=[array objectEnumerator];
+	NSMutableDictionary *dict;
+	while((dict=[enumerator nextObject]))
 	{
-		NSMutableDictionary *dict=[array objectAtIndex:i];
-
-		if([[dict objectForKey:@"NSISDataOffset"] isEqual:[last objectForKey:@"NSISDataOffset"]])
-		{
-			[rest addObject:dict];
-			[array removeObjectAtIndex:i];
-			i--;
-		}
-		else
-		{
-			[dict setObject:[NSNumber numberWithBool:YES] forKey:XADIsSolidKey];
-			[dict setObject:first forKey:XADFirstSolidEntryKey];
-			[last setObject:[NSValue valueWithNonretainedObject:dict] forKey:XADNextSolidEntryKey];
-			last=dict;
-		}
+		NSNumber *offset=[dict objectForKey:@"NSISDataOffset"];
+		if(!lastoffset || ![offset isEqual:lastoffset]) [groups addObject:[NSMutableArray array]];
+		[[groups lastObject] addObject:dict];
+		lastoffset=offset;
 	}
 
-	[self makeEntryArrayStrictlyIncreasing:rest]; // NOTE: Recursive, let's hope we have enough stack!
+	// Each round takes one entry from each group that has any left, and chains them together.
+	for(int round=0;[groups count];round++)
+	{
+		NSMutableArray *remaininggroups=[NSMutableArray array];
+		NSMutableDictionary *last=nil;
+		NSValue *first=nil;
 
-	[array addObjectsFromArray:rest];
+		NSEnumerator *groupenumerator=[groups objectEnumerator];
+		NSMutableArray *group;
+		while((group=[groupenumerator nextObject]))
+		{
+			dict=[group objectAtIndex:round];
+			[result addObject:dict];
+
+			if(!last) first=[NSValue valueWithNonretainedObject:dict];
+			else
+			{
+				[dict setObject:[NSNumber numberWithBool:YES] forKey:XADIsSolidKey];
+				[dict setObject:first forKey:XADFirstSolidEntryKey];
+				[last setObject:[NSValue valueWithNonretainedObject:dict] forKey:XADNextSolidEntryKey];
+			}
+			last=dict;
+
+			if([group count]>round+1) [remaininggroups addObject:group];
+		}
+
+		groups=remaininggroups;
+	}
+
+	[array setArray:result];
 }
 
 
@@ -674,7 +703,7 @@ newDateTimeOrder:(BOOL)neworder
 	for(int i=0;i+4<=length && i<maxnumoffsets*4;i+=4)
 	{
 		uint32_t val=CSUInt32LE(bytes+i);
-		if(val!=0 && val+lastdouble+2<length)
+		if(val!=0 && val<length && val+lastdouble+2<length) // [Xee] The sum can overflow.
 		{
 			stringoffset[numoffsets]=val;
 			numoffsets++;
@@ -794,6 +823,7 @@ foundStride:(int *)strideptr foundPhase:(int *)phaseptr
 	const uint8_t *bytes=[header bytes];
 	int length=[header length];
 
+	if(stringoffs<0) return NO; // [Xee]
 	for(int i=stringoffs;i+2<=stringendoffs && i+2<=length;i+=2)
 	{
 		if(bytes[i]==0&&bytes[i+1]==0) return YES;
@@ -817,9 +847,14 @@ stringStartOffset:(int)stringoffs stringEndOffset:(int)stringendoffs currentPath
 	const uint8_t *headerbytes=[header bytes];
 	int headerlength=[header length];
 
-	const uint8_t *bytes=&headerbytes[stringoffs+offset];
+	// [Xee] The length was limited as if the string started at the start of the table.
+	int64_t start=(int64_t)stringoffs+offset;
+	int64_t available=MIN(headerlength,stringendoffs)-start;
+	if(offset<0 || stringoffs<0 || available<0) [XADException raiseIllegalDataException];
+
+	const uint8_t *bytes=&headerbytes[start];
 	int length=0;
-	while(stringoffs+length<headerlength && stringoffs+length<stringendoffs && bytes[length]!=0) length++;
+	while(length<available && bytes[length]!=0) length++;
 
 	if(expansiontypes&DollarExpansionType)
 	{
@@ -1039,7 +1074,7 @@ bytes:(const uint8_t *)bytes length:(int)length currentPath:(XADPath *)dir
 				int explen=strlen(exp);
 				if(!explen)
 				{
-					if(i==0&&bytes[varlen]=='\\') i++; // Skip leading slashes for empty expansions
+					if(i==0&&varlen<length&&bytes[varlen]=='\\') i++; // Skip leading slashes for empty expansions
 				}
 				else
 				{
@@ -1089,10 +1124,13 @@ stringStartOffset:(int)stringoffs stringEndOffset:(int)stringendoffs currentPath
 	const uint8_t *headerbytes=[header bytes];
 	int headerlength=[header length];
 
-	const uint8_t *bytes=&headerbytes[stringoffs+offset*2];
+	int64_t start=(int64_t)stringoffs+(int64_t)offset*2; // [Xee] See expandPathWithOffset:.
+	int64_t available=(MIN(headerlength,stringendoffs)-start)/2;
+	if(offset<0 || stringoffs<0 || start>headerlength) [XADException raiseIllegalDataException];
+
+	const uint8_t *bytes=&headerbytes[start];
 	int length=0;
-	while(stringoffs+length*2<headerlength && stringoffs+length*2<stringendoffs
-	&& !(bytes[2*length]==0 && bytes[2*length+1]==0)) length++;
+	while(length<available && !(bytes[2*length]==0 && bytes[2*length+1]==0)) length++;
 
 	NSMutableString *string=[NSMutableString string];
 	XADPath *prependdir=nil;
