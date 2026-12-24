@@ -80,10 +80,16 @@ static ISzAlloc allocator={Alloc,Free};
 		bufoffs+=srclen;
 
 		if(res!=SZ_OK) [XADException raiseDecrunchException];
+
+		// [Xee] Calling the decoder again would change nothing if it neither read nor wrote.
+		if(destlen==0&&srclen==0&&status!=LZMA_STATUS_NEEDS_MORE_INPUT&&status!=LZMA_STATUS_FINISHED_WITH_MARK)
+		[XADException raiseDecrunchException];
+
 		if(status==LZMA_STATUS_NEEDS_MORE_INPUT)
 		{
 			bufbytes=[parent readAtMost:sizeof(inbuffer) toBuffer:inbuffer];
-			if(!bufbytes) [parent _raiseEOF];
+			// [Xee] parent can be nil, then it does not raise anything, and this would run forever.
+			if(!bufbytes) [XADException raiseInputException];
 			bufoffs=0;
 		}
 		else if(status==LZMA_STATUS_FINISHED_WITH_MARK)

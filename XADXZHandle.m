@@ -154,6 +154,9 @@ static uint64_t ParseInteger(CSHandle *fh);
 				}
 			}
 
+			// [Xee] A filter could not be set up.
+			if(!handle) [XADException raiseIllegalDataException];
+
 			currhandle=[handle retain];
 
 			//currhandle=[[self decompressHandleForHandleAtBlockHeader:parent] retain];

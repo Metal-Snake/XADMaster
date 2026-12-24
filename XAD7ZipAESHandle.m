@@ -118,6 +118,9 @@
 	}
 	else
 	{
+		// [Xee] The limit of 7-Zip. The number comes from the archive, and could keep this busy for years.
+		if(logrounds>24) [XADException raiseIllegalDataException];
+
 		uint64_t numrounds=1LL<<logrounds;
 
 #ifdef __APPLE__

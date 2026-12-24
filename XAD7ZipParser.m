@@ -67,6 +67,9 @@ static int CheckedCount(uint64_t count,uint64_t *total)
 	return (int)count;
 }
 
+// [Xee] The most coders and streams of a folder, the same number as in 7-Zip.
+#define MaximumNumberOfCoders 64
+
 static NSMutableArray *ArrayWithLength(int length)
 {
 	NSMutableArray *array=[NSMutableArray arrayWithCapacity:length];
@@ -86,7 +89,16 @@ static inline void SetNumberEntryInArray(NSArray *array,int index,uint64_t value
 	[[array objectAtIndex:index] setObject:[NSNumber numberWithUnsignedLongLong:value] forKey:key];
 }
 
-static inline void SkipEntry(CSHandle *handle) { [handle skipBytes:ReadNumber(handle)]; }
+// [Xee] Reads a length that is used to skip data. A negative one would lead back to data that
+// has already been read, forever.
+static off_t ReadLength(CSHandle *handle)
+{
+	uint64_t length=ReadNumber(handle);
+	if(length>(uint64_t)(CSHandleMaxLength-[handle offsetInFile])) [XADException raiseIllegalDataException];
+	return (off_t)length;
+}
+
+static inline void SkipEntry(CSHandle *handle) { [handle skipBytes:ReadLength(handle)]; }
 
 static void FindAttribute(CSHandle *handle,int attribute)
 {
@@ -194,8 +206,11 @@ static void FindAttribute(CSHandle *handle,int attribute)
 
 	CSHandle *fh=handle;
 
-	for(;;)
+	// [Xee] An encoded header can contain another one, even itself.
+	for(int nesting=0;;nesting++)
 	{
+		if(nesting>16) [XADException raiseIllegalDataException];
+
 		int type=(int)ReadNumber(fh);
 		if(type==1) // Header
 		{
@@ -229,7 +244,7 @@ static void FindAttribute(CSHandle *handle,int attribute)
 				{
 					uint64_t type=ReadNumber(fh);
 					if(type==0) break;
-					[fh skipBytes:ReadNumber(fh)];
+					[fh skipBytes:ReadLength(fh)];
 				}
 			break;
 
@@ -315,7 +330,7 @@ static void FindAttribute(CSHandle *handle,int attribute)
 		int type=(int)ReadNumber(handle);
 		if(type==0) return files;
 
-		uint64_t size=ReadNumber(handle);
+		uint64_t size=ReadLength(handle);
 		off_t next=[handle offsetInFile]+size;
 
 		switch(type)
@@ -611,6 +626,7 @@ static void FindAttribute(CSHandle *handle,int attribute)
 packedStreams:(NSArray *)packedstreams packedStreamIndex:(int *)packedstreamindex
 {
 	int numcoders=CheckedCount(ReadNumber(handle),&numelements);
+	if(numcoders>MaximumNumberOfCoders) [XADException raiseIllegalDataException];
 	NSMutableArray *instreams=[NSMutableArray array];
 	NSMutableArray *outstreams=[NSMutableArray array];
 
@@ -653,7 +669,7 @@ packedStreams:(NSArray *)packedstreams packedStreamIndex:(int *)packedstreaminde
 			flags=[handle readUInt8];
 			[handle skipBytes:flags&0x0f];
 			if(flags&0x10) { ReadNumber(handle); ReadNumber(handle); }
-			if(flags&0x20) [handle skipBytes:ReadNumber(handle)];
+			if(flags&0x20) [handle skipBytes:ReadLength(handle)];
 		}
 	}
 
@@ -662,6 +678,8 @@ packedStreams:(NSArray *)packedstreams packedStreamIndex:(int *)packedstreaminde
 
 	int totalinstreams=[instreams count];
 	int totaloutstreams=[outstreams count];
+	if(totalinstreams>MaximumNumberOfCoders||totaloutstreams>MaximumNumberOfCoders)
+	[XADException raiseIllegalDataException];
 
 	// Load binding pairs
 	int numbindpairs=totaloutstreams-1;
@@ -669,6 +687,13 @@ packedStreams:(NSArray *)packedstreams packedStreamIndex:(int *)packedstreaminde
 	{
 		uint64_t inindex=ReadNumber(handle);
 		uint64_t outindex=ReadNumber(handle);
+
+		// [Xee] Every stream can be connected only once. Otherwise the coders could form a circle,
+		// and following it would never end.
+		if([[instreams objectAtIndex:(int)inindex] objectForKey:@"SourceIndex"]
+		||[[outstreams objectAtIndex:(int)outindex] objectForKey:@"DestinationIndex"])
+		[XADException raiseIllegalDataException];
+
 		SetNumberEntryInArray(instreams,(int)inindex,outindex,@"SourceIndex");
 		SetNumberEntryInArray(outstreams,(int)outindex,inindex,@"DestinationIndex");
 	}
@@ -734,6 +759,7 @@ packedStreams:(NSArray *)packedstreams packedStreamIndex:(int *)packedstreaminde
 					NSDictionary *folder=[folders objectAtIndex:i];
 					NSMutableArray *substreams=[folder objectForKey:@"SubStreams"];
 					int numsubstreams=[substreams count];
+					if(numsubstreams==0) continue; // [Xee]
 					uint64_t sum=0;
 					for(int j=0;j<numsubstreams-1;j++)
 					{
@@ -882,6 +908,8 @@ packedStreams:(NSArray *)packedstreams packedStreamIndex:(int *)packedstreaminde
 			const uint8_t *bytes=[props bytes];
 			int maxorder=bytes[0];
 			int suballocsize=CSUInt32LE(&bytes[1]);
+			// [Xee] The limits of 7-Zip, except that it allows more memory on 64 bit systems.
+			if(maxorder<2||maxorder>64||suballocsize<(1<<11)) return nil;
 			return [[[XAD7ZipPPMdHandle alloc] initWithHandle:inhandle length:size
 			maxOrder:maxorder subAllocSize:suballocsize] autorelease];
 		}
@@ -899,7 +927,7 @@ packedStreams:(NSArray *)packedstreams packedStreamIndex:(int *)packedstreaminde
 		//case 0x04040200: return @"ARJ v4";
 		// [cooViewer] was missing its return: the handle was built, discarded, and control
 		// fell through into the 7zAES case below, breaking 7z+Compress(.Z) entries.
-		case 0x04050000: return [[[XADCompressHandle alloc] initWithHandle:inhandle length:size flags:((uint8_t *)[props bytes])[0]] autorelease];
+		case 0x04050000: if([props length]<1) return nil; return [[[XADCompressHandle alloc] initWithHandle:inhandle length:size flags:((uint8_t *)[props bytes])[0]] autorelease];
 		//case 0x04060000: return @"Lzh";
 		//case 0x04080000: return @"Cab";
 		//case 0x04090100: return @"DeflateNSIS";
