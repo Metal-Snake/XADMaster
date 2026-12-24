@@ -1077,6 +1077,18 @@ allowUnicodePath:(BOOL)allowunicode
 
 
 
+// [Xee] Old MS-DOS programs leave garbage in the upper half of the attributes, where newer ones
+// store Unix permissions. Like Info-ZIP, only trust these when they agree with the DOS attributes.
+static BOOL AreUnixPermissionsPlausible(int perm,uint32_t dosattrib)
+{
+	// Symbolic links are always 0777 or 0755 and have no equivalent on DOS.
+	if((perm&S_IFMT)==S_IFLNK) return (perm&07777)==0777||(perm&07777)==0755;
+
+	int expected=S_IRUSR;
+	if(!(dosattrib&0x01)) expected|=S_IWUSR; // not read-only
+	if(dosattrib&0x10) expected|=S_IXUSR; // directory
+	return (perm&S_IRWXU)==expected;
+}
 
 -(void)addZipEntryWithSystem:(int)system
 extractVersion:(int)extractversion
@@ -1251,7 +1263,7 @@ isLastEntry:(BOOL)islastentry
             // Ignore permissions set to 0, as these are most likely writte by buggy archivers.
 
             // Ignore file permissions, because these can lead to the incorrect handling of the files on MacOS
-            if (perm >= S_IFIFO) {
+            if (perm >= S_IFIFO && AreUnixPermissionsPlausible(perm,extfileattrib)) {
             	[dict setObject:[NSNumber numberWithInt:perm] forKey:XADPosixPermissionsKey];
             }
 
