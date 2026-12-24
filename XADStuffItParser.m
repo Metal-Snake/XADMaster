@@ -136,10 +136,11 @@
 
 		if(CSUInt16BE(header+SITFH_HDRCRC)==XADCalculateCRC(0,header,110,XADCRCTable_a001))
 		{
-			int resourcelength=CSUInt32BE(header+SITFH_RSRCLENGTH);
-			int resourcecomplen=CSUInt32BE(header+SITFH_COMPRLENGTH);
-			int datalength=CSUInt32BE(header+SITFH_DATALENGTH);
-			int datacomplen=CSUInt32BE(header+SITFH_COMPDLENGTH);
+			// [Xee] Unsigned, or big sizes led back in the file, to the same entries again and again.
+			uint32_t resourcelength=CSUInt32BE(header+SITFH_RSRCLENGTH);
+			uint32_t resourcecomplen=CSUInt32BE(header+SITFH_COMPRLENGTH);
+			uint32_t datalength=CSUInt32BE(header+SITFH_DATALENGTH);
+			uint32_t datacomplen=CSUInt32BE(header+SITFH_COMPDLENGTH);
 			int datamethod=header[SITFH_COMPDMETHOD];
 			int resourcemethod=header[SITFH_COMPRMETHOD];
 			int datapadding=header[SITFH_DATAPAD];
@@ -264,7 +265,7 @@
 
 					[self addEntryWithDictionary:dict];
 				}
-				[fh seekToFileOffset:start+datacomplen+resourcecomplen];
+				[fh seekToFileOffset:start+(off_t)datacomplen+resourcecomplen];
 			}
 		}
 		else [XADException raiseChecksumException];

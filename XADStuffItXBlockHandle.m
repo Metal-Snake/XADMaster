@@ -48,8 +48,9 @@
 
 -(int)produceBlockAtOffset:(off_t)pos
 {
-	unsigned int size=(unsigned int)ReadSitxP2(parent);
+	uint64_t size=ReadSitxP2(parent);
 	if(!size) return -1;
+	if(size>INT_MAX) [XADException raiseDecrunchException]; // [Xee]
 
 	if(size>currsize)
 	{
@@ -60,7 +61,7 @@
 		[self setBlockPointer:buffer];
 	}
 
-	return [parent readAtMost:size toBuffer:buffer];
+	return [parent readAtMost:(int)size toBuffer:buffer];
 }
 
 @end

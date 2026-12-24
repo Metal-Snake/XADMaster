@@ -83,6 +83,13 @@ static void ReadElement(CSHandle *fh,StuffItXElement *element)
 
 
 
+// [Xee] Lengths are 64 bit numbers. Negative ones went back in the file, which never ended.
+static void SkipForward(CSHandle *fh,uint64_t length)
+{
+	if(length>INT64_MAX/2) [XADException raiseIllegalDataException];
+	[fh skipBytes:length];
+}
+
 static void ScanElementData(CSHandle *fh,StuffItXElement *element)
 {
 	[fh seekToFileOffset:element->dataoffset];
@@ -92,7 +99,7 @@ static void ScanElementData(CSHandle *fh,StuffItXElement *element)
 	{
 		uint64_t len=ReadSitxP2(fh);
 		if(!len) break;
-		[fh skipBytes:len];
+		SkipForward(fh,len);
 	}
 
 	[fh flushReadBits];
@@ -107,7 +114,7 @@ static void ScanElementData(CSHandle *fh,StuffItXElement *element)
 
 	while(len)
 	{
-		[fh skipBytes:len];
+		SkipForward(fh,len);
 		len=ReadSitxP2(fh);
 	}
 }
@@ -333,6 +340,7 @@ static CSHandle *HandleForElement(XADStuffItXParser *self,StuffItXElement *eleme
 	NSMutableDictionary *entrydict=[NSMutableDictionary dictionary];
 	NSMutableDictionary *streamforks=[NSMutableDictionary dictionary];
 	NSMutableSet *forkedset=[NSMutableSet set];
+	int64_t nummissingforks=0;
 
 	while([self shouldKeepParsing])
 	{
@@ -531,6 +539,10 @@ static CSHandle *HandleForElement(XADStuffItXParser *self,StuffItXElement *eleme
 				}
 				else if(index>count)
 				{
+					// [Xee] Each of the missing forks has to follow in the file, so there cannot be more
+					// of them than bytes.
+					nummissingforks+=index-count;
+					if(index>INT_MAX || nummissingforks>[fh fileSize]) [XADException raiseIllegalDataException];
 					for(int i=count;i<index;i++) [forks addObject:[NSNull null]];
 					[forks addObject:dict];
 				}
@@ -589,7 +601,7 @@ static CSHandle *HandleForElement(XADStuffItXParser *self,StuffItXElement *eleme
 			case 6: // clue
 			{
 				int64_t size=element.attribs[4];
-				[fh skipBytes:size];
+				if(size>0) SkipForward(fh,size);
 			}
 			break;
 
