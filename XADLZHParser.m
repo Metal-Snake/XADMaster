@@ -178,6 +178,7 @@
 			os=[fh readUInt8];
 
 			headersize=[fh readUInt32LE];
+			if(headersize<32) [XADException raiseIllegalDataException]; // [Xee] The parser would never get on.
 
 			for(;;)
 			{
@@ -277,6 +278,7 @@
 -(void)parseExtendedForDictionary:(NSMutableDictionary *)dict size:(int)size
 {
 	CSHandle *fh=[self handle];
+	if(size<0) [XADException raiseIllegalDataException]; // [Xee] Would lead back to this header.
 	off_t nextpos=[fh offsetInFile]+size;
 
 	switch([fh readUInt8])

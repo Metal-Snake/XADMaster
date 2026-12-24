@@ -62,7 +62,7 @@
 #define N1              286             /* alphabet size */
 #define EXTRABITS       8               /* >= log2(F-THRESHOLD+258-N1) */
 #define BUFBITS         16              /* >= log2(MAXBUF) */
-#define NP              (MAX_DICBIT + 1)
+#define NP              NPT             /* [Xee] -lh3- has 8 kB / 64 = 128 codes for the offset */
 #define LENFIELD        4               /* bit size of length field for tree output */
 #define MAGIC0          18
 #define MAGIC5          19
@@ -195,7 +195,7 @@ static void LHAmake_table(struct LhADecrData *dat, xadINT16 nchar, xadUINT8 bitl
   xadUINT16 count[17];  /* count of bitlen */
   xadUINT16 weight[17]; /* 0x10000ul >> bitlen */
   xadUINT16 start[17];  /* first code of bitlen */
-  xadUINT16 total;
+  xadUINT32 total; /* [Xee] 16 bits hid codes that use the space several times over */
   xadUINT32 i;
   xadINT32  j, k, l, m, n, avail;
   xadUINT16 *p;
@@ -220,7 +220,7 @@ static void LHAmake_table(struct LhADecrData *dat, xadINT16 nchar, xadUINT8 bitl
     start[i] = total;
     total += weight[i] * count[i];
   }
-  if(total & 0xFFFF)
+  if(total != 0 && total != 0x10000)
   {
     dat->io->xio_Error = XADERR_ILLEGALDATA;
     dat->io->xio_Flags |= XADIOF_ERROR;
@@ -596,11 +596,11 @@ static void LHAready_made(struct LhADecrData *dat, xadINT32 method)
   j = *tbl++;
   weight = 1 << (16 - j);
   code = 0;
-  // [cooViewer] np is 1<<(MAX_DICBIT-6) == 1024 for the st0 (lh3) path, but pt_len[]/pt_code[]
+  // [cooViewer] np was 1<<(MAX_DICBIT-6) == 1024 for the st0 (lh3) path, but pt_len[]/pt_code[]
   // are only NPT (128) entries, so this fixed-tree fill wrote ~900 entries past both arrays and
   // off the end of the LhADecrST struct (ASan heap-buffer-overflow on a crafted lh3 stream that
-  // takes the ready-made branch). make_table() below only consumes the first NP (17) entries, so
-  // bounding the fill to NPT changes nothing for valid input. Found by ASan fuzzing.
+  // takes the ready-made branch). Found by ASan fuzzing.
+  // [Xee] np is 128 now, as the fixed table describes a complete code of exactly 128 symbols.
   for(i = 0; i < dat->d.st.np && i < NPT; i++)
   {
     while(*tbl == i)
@@ -646,7 +646,7 @@ static void LHAdecode_start_st0(struct LhADecrData *dat)
   dat->d.st.n_max = 286;
   dat->d.st.maxmatch = MAXMATCH;
   LHAinit_getbits(dat);
-  dat->d.st.np = 1 << (MAX_DICBIT - 6);
+  dat->d.st.np = NP;
 }
 
 static void LHAread_tree_c(struct LhADecrData *dat) /* read tree from file */
@@ -682,11 +682,12 @@ static void LHAread_tree_p(struct LhADecrData *dat) /* read tree from file */
     dat->d.st.pt_len[i] = LHAgetbits(dat, LENFIELD);
     if(++i == 3 && dat->d.st.pt_len[0] == 1 && dat->d.st.pt_len[1] == 1 && dat->d.st.pt_len[2] == 1)
     {
-      c = LHAgetbits(dat, MAX_DICBIT - 6);
+      /* [Xee] 13 bits of dictionary, and this sets the offset tables, not the literal ones. */
+      c = LHAgetbits(dat, 13 - 6);
       for(i = 0; i < NP; i++)
-        dat->d.st.c_len[i] = 0;
+        dat->d.st.pt_len[i] = 0;
       for(i = 0; i < 256; i++)
-        dat->d.st.c_table[i] = c;
+        dat->d.st.pt_table[i] = c;
       return;
     }
   }
@@ -772,6 +773,8 @@ static xadINT32 PMARC2_tree_get(struct LhADecrData *dat, struct PMARC2_Tree *t)
 
   while (i < 0x80)
   {
+    if(dat->io->xio_Error) /* [Xee] No more bits, and an empty tree leads back to its root. */
+      return 0;
     i = (LHAgetbits(dat, 1) == 0 ? t->leftarr[i] : t->rightarr[i] );
   }
   return i & 0x7F;
@@ -787,6 +790,15 @@ xadUINT8 bound, xadUINT8 mindepth, xadUINT8 * table)
   memset(t->leftarr, 0, bound);
   memset(t->rightarr, 0, bound);
   memset(dat->d.pm.parentarr, 0, bound);
+
+  /* [Xee] A tree has fewer inner nodes than leaves, and "bound" is the number of leaves and
+     the size of the arrays. Incomplete trees went on adding nodes forever. */
+  if(dat->d.pm.mindepth >= bound)
+  {
+    dat->io->xio_Error = XADERR_ILLEGALDATA;
+    dat->io->xio_Flags |= XADIOF_ERROR;
+    return;
+  }
 
   for(i = 0; i < dat->d.pm.mindepth - 1; i++)
   {
@@ -818,6 +830,12 @@ xadUINT8 bound, xadUINT8 mindepth, xadUINT8 * table)
           t->rightarr[curr] = empty;
           for(;;)
           {
+            if(empty >= bound)
+            {
+              dat->io->xio_Error = XADERR_ILLEGALDATA;
+              dat->io->xio_Flags |= XADIOF_ERROR;
+              return;
+            }
             dat->d.pm.parentarr[empty] = curr;
             curr = empty;
             empty++;
@@ -829,6 +847,12 @@ xadUINT8 bound, xadUINT8 mindepth, xadUINT8 * table)
           }
         }
       }
+    }
+    if(empty >= bound)
+    {
+      dat->io->xio_Error = XADERR_ILLEGALDATA;
+      dat->io->xio_Flags |= XADIOF_ERROR;
+      return;
     }
     if(t->leftarr[curr] == 0)
       t->leftarr[curr] = empty;
@@ -1011,6 +1035,13 @@ static xadUINT16 LHAdecode_c_pm2(struct LhADecrData *dat)
   if(dat->d.pm.gettree1 < 23)
   {
     return (xadUINT16) (PMARC2_OFFSET + 2 + (dat->d.pm.gettree1 - 8));
+  }
+
+  if(dat->d.pm.gettree1 >= 23 + 6) /* [Xee] */
+  {
+    dat->io->xio_Error = XADERR_ILLEGALDATA;
+    dat->io->xio_Flags |= XADIOF_ERROR;
+    return 0;
   }
 
   return (xadUINT16) (PMARC2_OFFSET + PMARC2_repeatBase[dat->d.pm.gettree1 - 23]
