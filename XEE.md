@@ -19,6 +19,9 @@ are marked `[Xee]` in the code. In short:
   and reads outside of memory, use after free, endless recursion and endless loops in almost
   all formats, `libxad/` included. One commit per group of formats.
 - RAR 5 files with a small dictionary and LHA files with `-lh3-` unpack correctly.
+- Taken from open pull requests of MacPaw/XADMaster: clearing the table in ZIP's method Shrink
+  (#180) and archives by SEA ARC 7 (#181) by Ray Chason, RAR 5 archives inside of a TAR (#170) by
+  aonez, garbage in the Unix permissions of ZIP files by MS-DOS (#183) by Steinar H. Gunderson.
 - Left out, as they never worked on 64-bit little-endian machines: S-Pack, and Amiga Plus
   Unpack except on big-endian ones.
 
