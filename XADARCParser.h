@@ -22,6 +22,7 @@
 
 @interface XADARCParser:XADArchiveParser
 {
+	BOOL isarc7;
 }
 
 +(int)requiredHeaderSize;

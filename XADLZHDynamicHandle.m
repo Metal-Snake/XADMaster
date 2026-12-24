@@ -25,6 +25,12 @@
 
 -(id)initWithHandle:(CSHandle *)handle length:(off_t)length
 {
+	return [self initWithHandle:handle length:length hasStopCode:NO];
+}
+
+// [Xee] The method Trim of SEA ARC 7 uses the first code after the literals to end the data.
+-(id)initWithHandle:(CSHandle *)handle length:(off_t)length hasStopCode:(BOOL)hasstop
+{
 	if((self=[super initWithInputBufferForHandle:handle length:length windowSize:4096]))
 	{
 		static const int lengths[64]=
@@ -37,6 +43,8 @@
 
 		distancecode=[[XADPrefixCode alloc] initWithLengths:lengths numberOfSymbols:64
 		maximumLength:8 shortestCodeIsZeros:YES];
+
+		hasstopcode=hasstop;
 	}
 	return self;
 }
@@ -96,9 +104,11 @@
 	int lit=node->value;
 
 	if(lit<0x100) return lit;
+	else if(hasstopcode&&lit==0x100) return XADLZSSEnd;
 	else
 	{
 		*length=lit-0x100+3;
+		if(hasstopcode) --*length;
 
 		int highbits=CSInputNextSymbolUsingCode(input,distancecode);
 		int lowbits=CSInputNextBitString(input,6);

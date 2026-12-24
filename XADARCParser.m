@@ -22,6 +22,7 @@
 #import "XADARCCrunchHandle.h"
 #import "XADARCCrushHandle.h"
 #import "XADARCDistillHandle.h"
+#import "XADLZHDynamicHandle.h"
 #import "XADRLE90Handle.h"
 #import "XADSqueezeHandle.h"
 #import "XADCompressHandle.h"
@@ -93,6 +94,21 @@ static BOOL IsARCHeader(const uint8_t *bytes,int length,BOOL acceptloader)
 	}
 }
 
+// [Xee] SEA ARC 7 starts its archives with an information block without name and contents.
+static BOOL IsARC7Header(const uint8_t *bytes,int length)
+{
+	if(length<0x1d) return NO;
+	if(bytes[0x00]!=0x1a||bytes[0x01]!=0x14||bytes[0x02]!=0) return NO;
+	if(CSUInt32LE(&bytes[0x19])!=0) return NO;
+
+	// Check next file or end marker, if it fits in the buffer.
+	uint32_t compsize=CSUInt32LE(&bytes[0x0f]);
+	if(compsize>0x1000000) return NO;
+	if(length>0x1d+compsize && bytes[0x1d+compsize]!=0x1a) return NO;
+
+	return YES;
+}
+
 @implementation XADARCParser
 
 +(int)requiredHeaderSize { return 0x1d; }
@@ -103,7 +119,7 @@ name:(NSString *)name
 	const uint8_t *bytes=[data bytes];
 	int length=[data length];
 
-	return IsARCHeader(bytes,length,NO);
+	return IsARC7Header(bytes,length)||IsARCHeader(bytes,length,NO);
 }
 
 -(void)parse
@@ -177,6 +193,13 @@ name:(NSString *)name
 
 			parent=path;
 		}
+		else if(method==0x14||method==0x15) // [Xee] Information about the archive, comment of a file
+		{
+			// SEA ARC 7 uses method 10 for Trim, PAK for Crush.
+			if(method==0x14&&namebuf[0]==0&&uncompsize==0) isarc7=YES;
+
+			[fh seekToFileOffset:dataoffset+compsize];
+		}
 		else
 		{
 			NSMutableDictionary *dict=[NSMutableDictionary dictionaryWithObjectsAndKeys:
@@ -202,7 +225,7 @@ name:(NSString *)name
 				case 0x07: methodname=@"Crunched (fast)"; break;
 				case 0x08: methodname=@"Crunched (LZW)"; break;
 				case 0x09: methodname=@"Squashed"; break;
-				case 0x0a: methodname=@"Crushed"; break;
+				case 0x0a: methodname=isarc7?@"Trimmed":@"Crushed"; break;
 				case 0x0b: methodname=@"Distilled"; break;
 				case 0x7f: methodname=@"Compressed"; break;
 			}
@@ -298,8 +321,11 @@ name:(NSString *)name
 			length:length flags:0x8d] autorelease];
 		break;
 
-		case 0x0a: // Crushed
-			handle=[[[XADARCCrushHandle alloc] initWithHandle:handle] autorelease];
+		case 0x0a: // Crushed or trimmed, both packed
+			// The length after unpacking LZH is unknown, it ends with a stop code.
+			if(isarc7) handle=[[[XADLZHDynamicHandle alloc] initWithHandle:handle
+			length:CSHandleMaxLength hasStopCode:YES] autorelease];
+			else handle=[[[XADARCCrushHandle alloc] initWithHandle:handle] autorelease];
 
 			handle=[[[XADRLE90Handle alloc] initWithHandle:handle
 			length:length] autorelease];
@@ -381,7 +407,7 @@ name:(NSString *)name propertiesToAdd:(NSMutableDictionary *)props
 	{
 		for(int i=2;i<=length-0x1d /*&& i<0x10000-0x1d*/;i++)
 		{
-			if(IsARCHeader(&bytes[i],length-i,NO))
+			if(IsARC7Header(&bytes[i],length-i)||IsARCHeader(&bytes[i],length-i,NO))
 			{
 				[props setObject:[NSNumber numberWithInt:i] forKey:@"ARCSFXOffset"];
 				return YES;
