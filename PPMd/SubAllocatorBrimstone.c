@@ -48,6 +48,9 @@ static void FreeUnitsBrimstone(PPMdSubAllocatorBrimstone *self,uint32_t offs,int
 
 PPMdSubAllocatorBrimstone *CreateSubAllocatorBrimstone(int size)
 {
+	// [Xee] The model needs about 1.5 kB to start with, and the size comes from the archive.
+	if(size<2048) return NULL;
+
 	PPMdSubAllocatorBrimstone *self=malloc(sizeof(PPMdSubAllocatorBrimstone)+size);
 	if(!self) return NULL;
 

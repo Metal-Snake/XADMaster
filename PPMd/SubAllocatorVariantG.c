@@ -48,6 +48,9 @@ static void FreeUnitsVariantG(PPMdSubAllocatorVariantG *self,uint32_t offs,int n
 
 PPMdSubAllocatorVariantG *CreateSubAllocatorVariantG(int size)
 {
+	// [Xee] The model needs about 1.5 kB to start with, and the size comes from the archive.
+	if(size<2048) return NULL;
+
 	PPMdSubAllocatorVariantG *self=malloc(sizeof(PPMdSubAllocatorVariantG)+size);
 	if(!self) return NULL;
 

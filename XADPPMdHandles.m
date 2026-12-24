@@ -36,6 +36,7 @@
 	if((self=[super initWithInputBufferForHandle:handle length:length]))
 	{
 		alloc=CreateSubAllocatorVariantG(suballocsize);
+		if(!alloc) [XADException raiseDecrunchException]; // [Xee]
 		max=maxorder;
 	}
 	return self;
@@ -49,6 +50,7 @@
 
 -(void)resetByteStream
 {
+	if(max<2||max>64) [XADException raiseDecrunchException]; // [Xee] The models rely on this.
 	if(!StartPPMdModelVariantG(&model,(PPMdReadFunction *)CSInputNextByte,input,&alloc->core,max,NO))
 	{
 		[XADException raiseDecrunchException];
@@ -80,6 +82,7 @@
 	if((self=[super initWithInputBufferForHandle:handle length:length]))
 	{
 		alloc=CreateSubAllocatorVariantH(suballocsize);
+		if(!alloc) [XADException raiseDecrunchException]; // [Xee]
 		max=maxorder;
 	}
 	return self;
@@ -91,7 +94,11 @@
 	[super dealloc];
 }
 
--(void)resetByteStream { StartPPMdModelVariantH(&model,(PPMdReadFunction *)CSInputNextByte,input,alloc,max,NO); }
+-(void)resetByteStream
+{
+	if(max<2||max>64) [XADException raiseDecrunchException]; // [Xee] The models rely on this.
+	StartPPMdModelVariantH(&model,(PPMdReadFunction *)CSInputNextByte,input,alloc,max,NO);
+}
 
 -(uint8_t)produceByteAtOffset:(off_t)pos
 {
@@ -117,6 +124,7 @@
 	if((self=[super initWithInputBufferForHandle:handle length:length]))
 	{
 		alloc=CreateSubAllocatorVariantI(suballocsize);
+		if(!alloc) [XADException raiseDecrunchException]; // [Xee]
 		max=maxorder;
 		method=mrmethod;
 	}
@@ -131,7 +139,7 @@
 
 -(void)resetByteStream
 {
-	if(max<2) [XADException raiseNotSupportedException];
+	if(max<2||max>64) [XADException raiseDecrunchException]; // [Xee] The models rely on this.
 	StartPPMdModelVariantI(&model,(PPMdReadFunction *)CSInputNextByte,input,alloc,max,method);
 }
 
@@ -159,6 +167,7 @@
 	if((self=[super initWithInputBufferForHandle:handle length:length]))
 	{
 		alloc=CreateSubAllocatorBrimstone(suballocsize);
+		if(!alloc) [XADException raiseDecrunchException]; // [Xee]
 		max=maxorder;
 	}
 	return self;
@@ -172,6 +181,7 @@
 
 -(void)resetByteStream
 {
+	if(max<2||max>64) [XADException raiseDecrunchException]; // [Xee] The models rely on this.
 	if(!StartPPMdModelVariantG(&model,(PPMdReadFunction *)CSInputNextByte,input,&alloc->core,max,YES))
 	{
 		[XADException raiseDecrunchException];
@@ -191,6 +201,10 @@
 
 @implementation XAD7ZipPPMdHandle
 
--(void)resetByteStream { StartPPMdModelVariantH(&model,(PPMdReadFunction *)CSInputNextByte,input,alloc,max,YES); }
+-(void)resetByteStream
+{
+	if(max<2||max>64) [XADException raiseDecrunchException]; // [Xee] The models rely on this.
+	StartPPMdModelVariantH(&model,(PPMdReadFunction *)CSInputNextByte,input,alloc,max,YES);
+}
 
 @end

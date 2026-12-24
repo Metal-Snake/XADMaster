@@ -57,6 +57,9 @@ static inline void GlueFreeBlocks(PPMdSubAllocatorVariantI *self);
 
 PPMdSubAllocatorVariantI *CreateSubAllocatorVariantI(int size)
 {
+	// [Xee] The model needs about 1.5 kB to start with, and the size comes from the archive.
+	if(size<2048) return NULL;
+
 	PPMdSubAllocatorVariantI *self=malloc(sizeof(PPMdSubAllocatorVariantI)+size);
 	if(!self) return NULL;
 
