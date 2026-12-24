@@ -79,8 +79,15 @@ static inline BOOL IsZeroHeaderBlock(RAR5HeaderBlock block) { return IsZeroBlock
 
 +(BOOL)recognizeFileWithHandle:(CSHandle *)handle firstBytes:(NSData *)data name:(NSString *)name
 {
-    off_t signatureLocation = [self signatureLocationInData:data];
-    return signatureLocation != RAR5SignatureNotFound;
+    // [Xee] Look beyond the start only in Windows programs (self-extracting archives). In other
+    // files a signature can belong to an archive inside of an archive, for example of a TAR.
+    // XADEmbeddedRAR5Parser, which comes after the other common formats, searches all files.
+    const uint8_t *bytes=[data bytes];
+    if([data length]<8) return NO;
+    if(IsRAR5Signature(bytes)) return YES;
+    if(bytes[0]!='M'||bytes[1]!='Z') return NO;
+
+    return [self signatureLocationInData:data] != RAR5SignatureNotFound;
 }
 
 + (off_t)signatureLocationInData:(NSData *)data {
@@ -887,6 +894,11 @@ inputParts:(NSArray *)parts isCorrupted:(BOOL)iscorrupted
 
 
 @implementation XADEmbeddedRAR5Parser
+
++(BOOL)recognizeFileWithHandle:(CSHandle *)handle firstBytes:(NSData *)data name:(NSString *)name
+{
+	return [self signatureLocationInData:data]!=RAR5SignatureNotFound;
+}
 
 -(NSString *)formatName
 {
