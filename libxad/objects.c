@@ -29,7 +29,9 @@
 #include <string.h>
 #define ObtainSemaphore(a)
 #define ReleaseSemaphore(a)
-#define AllocMem(a,b) malloc(a)
+/* [Xee] Sizes come from the file. calloc gets the pages only when they are
+ * used, and nothing uninitialised can reach the output. */
+#define AllocMem(a,b) calloc(1,a)
 #define FreeMem(a,b) free(a)
 #else
 #include <proto/exec.h>
@@ -44,8 +46,7 @@ FUNCxadAllocVec /* xadSize size, xadUINT32 flags */
   if((obj = (struct xadObject *) AllocMem((size_t)size, flags)))
   {
 #ifndef AMIGA
-    if(flags & XADMEMF_CLEAR)
-      memset(obj, 0, size);
+    /* already cleared by calloc */
 #endif
     obj->xo_Size = (xadUINT32)size;
     obj->xo_Type = XADOBJ_MEMBLOCK;

@@ -174,7 +174,7 @@ static void LHAmake_table(struct LhADecrData *dat, xadINT16 nchar, xadUINT8 bitl
   xadUINT16 count[17];  /* count of bitlen */
   xadUINT16 weight[17]; /* 0x10000ul >> bitlen */
   xadUINT16 start[17];  /* first code of bitlen */
-  xadUINT16 total;
+  xadUINT32 total; /* [Xee] 16 bits hid too many codes, which were written behind the table */
   xadUINT32 i;
   xadINT32  j, k, l, m, n, avail;
   xadUINT16 *p;
@@ -190,7 +190,15 @@ static void LHAmake_table(struct LhADecrData *dat, xadINT16 nchar, xadUINT8 bitl
 
   /* count */
   for(i = 0; i < nchar; i++)
+  {
+    if(bitlen[i] > 16) /* [Xee] behind count[] */
+    {
+      dat->io->xio_Error = XADERR_ILLEGALDATA;
+      dat->io->xio_Flags |= XADIOF_ERROR;
+      return;
+    }
     count[bitlen[i]]++;
+  }
 
   /* calculate first code */
   total = 0;
@@ -199,7 +207,7 @@ static void LHAmake_table(struct LhADecrData *dat, xadINT16 nchar, xadUINT8 bitl
     start[i] = total;
     total += weight[i] * count[i];
   }
-  if(total & 0xFFFF)
+  if(total && total != 0x10000)
   {
     dat->io->xio_Error = XADERR_ILLEGALDATA;
     dat->io->xio_Flags |= XADIOF_ERROR;
@@ -349,7 +357,9 @@ static void LHAread_c_len(struct LhADecrData *dat)
           else
             c = dat->d.st.left[c];
           mask >>= 1;
-        } while(c >= NT);
+        } while(c >= NT && mask);
+        if(c >= NT) /* [Xee] left over nodes of an older tree can form a loop */
+          c = 0;
       }
       LHAfillbuf(dat, dat->d.st.pt_len[c]);
       if(c <= 2)
@@ -400,7 +410,9 @@ static xadUINT16 LHAdecode_c_st1(struct LhADecrData *dat)
       else
         j = dat->d.st.left[j];
       mask >>= 1;
-    } while(j >= NC);
+    } while(j >= NC && mask);
+    if(j >= NC) /* [Xee] */
+      j = 0;
     LHAfillbuf(dat, dat->d.st.c_len[j] - 12);
   }
   return j;
@@ -424,9 +436,13 @@ static xadUINT16 LHAdecode_p_st1(struct LhADecrData *dat)
       else
         j = dat->d.st.left[j];
       mask >>= 1;
-    } while(j >= dat->d.st.np);
+    } while(j >= dat->d.st.np && mask);
+    if(j >= dat->d.st.np) /* [Xee] */
+      j = 0;
     LHAfillbuf(dat, dat->d.st.pt_len[j] - 8);
   }
+  if(j > 17) /* [Xee] shifts by more than the size of the number */
+    j = 0;
   if(j)
     j = (1 << (j - 1)) + LHAgetbits(dat, j - 1);
   return j;

@@ -194,6 +194,11 @@ static const xadINT8 ACEswapdata[4] = {3,1,-1,-3};
 /* ACEaddbits(ad,0); initializes the stuff (together with ad->rpos = ad->inbufsize) */
 static void ACEaddbits(struct AceData *ad, xadUINT16 bits)
 {
+  if(bits > ad->bits_rd) /* [Xee] more bits used than there were: end of the data */
+  {
+    ad->err = XADERR_DECRUNCH;
+    ad->bits_rd = bits;
+  }
   ad->code_rd <<= bits;
   ad->bits_rd -= bits;
   while(ad->bits_rd <= 24 && ad->insize) /* 3 byte */
@@ -360,7 +365,7 @@ static xadINT32 ACEread_wd(struct AceData *ad, xadUINT32 maxwd, xadUINT16 *code,
   return ACEmakecode(ad, maxwd, num_el, wd, code);
 }
 
-static xadINT32 AceDecrComment(xadUINT8 *src, xadUINT8 *dest, xadINT32 comm_size, struct xadMasterBase *xadMasterBase)
+static xadINT32 AceDecrComment(xadUINT8 *src, xadUINT8 *dest, xadINT32 comm_size, xadINT32 destsize, struct xadMasterBase *xadMasterBase)
 {
   xadINT32 err = XADERR_NOMEMORY;
   xadUINT16 *hash;
@@ -378,7 +383,9 @@ static xadINT32 AceDecrComment(xadUINT8 *src, xadUINT8 *dest, xadINT32 comm_size
       ACEaddbits(ad,0); /* initialize */
       len = ad->code_rd >> (32 - 15);
       ACEaddbits(ad,15);
-      if(ACEread_wd(ad, ACEmaxwd_mn, ad->dcpr_code_mn, ad->dcpr_wd_mn, ACEmax_cd_mn))
+      if(len > destsize) /* [Xee] */
+        len = destsize;
+      if(len && ACEread_wd(ad, ACEmaxwd_mn, ad->dcpr_code_mn, ad->dcpr_wd_mn, ACEmax_cd_mn))
       {
         do
         {
@@ -391,7 +398,7 @@ static xadINT32 AceDecrComment(xadUINT8 *src, xadUINT8 *dest, xadINT32 comm_size
           if(c > 255)
           {
              c = c - 256 + 2;
-             while(c--)
+             while(c-- && dpos < len) /* [Xee] */
                dest[dpos++] = dest[pos++];
           }
           else
@@ -509,7 +516,7 @@ static xadINT32 AceExtractEntry(struct AceData *ad, struct xadFileInfo *fi)
   fis = fi;
   if(ad->lastfile)
   {
-    while(ACEPI(fis)->Solid && fis != ad->lastfile->xfi_Next)
+    while(fis != ad->lastfile->xfi_Next && ACEPI(fis)->Solid)
       fis = ACEPI(fis)->Solid;
   }
   else
@@ -521,6 +528,11 @@ static xadINT32 AceExtractEntry(struct AceData *ad, struct xadFileInfo *fi)
 
   do
   {
+    if(!fis->xfi_PrivateInfo) /* [Xee] a comment between the files */
+    {
+      fis = fis->xfi_Next;
+      continue;
+    }
     ad->crc32 = ~0;
     ad->insize = (xadUINT32)fis->xfi_CrunchSize;
 
@@ -573,10 +585,44 @@ static xadINT32 AceExtractEntry(struct AceData *ad, struct xadFileInfo *fi)
 
 static const xadSTRPTR acetypes[2] = {(xadSTRPTR)"stored", (xadSTRPTR)"lz77"};
 
+/* [Xee] Checks that all parts of a header that are used lie inside of it. */
+static int AceHeaderFits(const xadUINT8 *header, xadUINT32 size)
+{
+  xadUINT32 end;
+
+  if(size < 3)
+    return 0;
+  if((header[1] & ACEFLAG_ADDSIZE) && size < 7)
+    return 0;
+  if(header[0] == ACETYPE_MAIN && (header[1] & ACEFLAG_COMMENT))
+  {
+    if(size < 27)
+      return 0;
+    end = 27 + header[26] + 6;
+    if(size < end)
+      return 0;
+  }
+  else if(header[0] == ACETYPE_FILE)
+  {
+    if(size < 31)
+      return 0;
+    end = 31 + EndGetI16(header+29);
+    if(header[1] & ACEFLAG_COMMENT)
+    {
+      if(size < end + 4)
+        return 0;
+      end += 2 + EndGetI16(header+end);
+    }
+    if(size < end)
+      return 0;
+  }
+  return 1;
+}
+
 XADGETINFO(Ace)
 {
   xadINT32 err = 0;
-  xadUINT8 blockdata[256], *bptr;
+  xadUINT8 blockdata[256+4], *bptr = 0;
   struct xadFileInfo *fi = 0, *fi2;
   xadUINT32 i, num = 1, lastpos = 0;
   xadUINT8 ac[4];
@@ -586,18 +632,23 @@ XADGETINFO(Ace)
     if(!(err = xadHookAccess(XADM XADAC_READ, 4, &ac, ai)))
     {
       i = EndGetI16(ac+2); /* Size */
+      bptr = 0;
       if(i <= 256)
         bptr = blockdata;
-      else if(!(bptr = (xadUINT8 *) xadAllocVec(XADM i+1, XADMEMF_PUBLIC)))
+      else if(!(bptr = (xadUINT8 *) xadAllocVec(XADM i+4, XADMEMF_PUBLIC)))
         err = XADERR_NOMEMORY;
 
       if(!err && !(err = xadHookAccess(XADM XADAC_READ, i, bptr, ai)))
       {
-        if(EndGetI16(ac) != (xadUINT16) xadCalcCRC32(XADM XADCRC32_ID1, ~0, i, bptr))
+        
+if(
+EndGetI16(ac) != (xadUINT16) xadCalcCRC32(XADM XADCRC32_ID1, ~0, i, bptr))
           err = XADERR_CHECKSUM;
         else
         {
-          if(bptr[0] == ACETYPE_MAIN)
+          if(!AceHeaderFits(bptr, i)) /* [Xee] */
+            err = XADERR_ILLEGALDATA;
+          else if(bptr[0] == ACETYPE_MAIN)
           {
             if(bptr[1] & ACEFLAG_COMMENT)
             {
@@ -628,7 +679,7 @@ XADGETINFO(Ace)
             if(bptr[1] & ACEFLAG_COMMENT)
               commentsize = EndGetI16(bptr+35+namesize)>>1;
 
-            if((bptr[2] & ACEFFLAG_CONTPREVIOUS) && fi && (ACEPI(fi)->Flags & ACEFFLAG_CONTNEXT) &&
+            if((bptr[2] & ACEFFLAG_CONTPREVIOUS) && fi && fi->xfi_PrivateInfo && (ACEPI(fi)->Flags & ACEFFLAG_CONTNEXT) &&
             fi->xfi_Size == EndGetI32(bptr+7))
             {
               struct xadSkipInfo *si;
@@ -656,7 +707,7 @@ XADGETINFO(Ace)
                   fi2->xfi_FileName[i] = '/';
               }
               if(commentsize)
-                AceDecrComment((xadUINT8 *)bptr+33+namesize, (xadUINT8 *)fi2->xfi_Comment, EndGetI16(bptr+31+namesize), xadMasterBase);
+                AceDecrComment((xadUINT8 *)bptr+33+namesize, (xadUINT8 *)fi2->xfi_Comment, EndGetI16(bptr+31+namesize), commentsize, xadMasterBase);
 
               fi2->xfi_EntryNumber = num++;
               fi2->xfi_Size = EndGetI32(bptr+7);
@@ -681,7 +732,7 @@ XADGETINFO(Ace)
               fi2->xfi_DataPos = ai->xai_InPos;
               if(bptr[2] & ACEFFLAG_SOLID)
               {
-                ACEPI(fi2)->Solid = fi;
+                ACEPI(fi2)->Solid = fi && fi->xfi_PrivateInfo ? fi : 0; /* [Xee] not the comment */
               }
 
               if(!fi)
@@ -694,8 +745,8 @@ XADGETINFO(Ace)
             else
               err = XADERR_NOMEMORY;
           }
-          if(bptr[1] & ACEFLAG_ADDSIZE)
-            err = xadHookAccess(XADM XADAC_INPUTSEEK, EndGetI32(bptr+3), 0, ai);
+          if(!err && (bptr[1] & ACEFLAG_ADDSIZE))
+            err =  xadHookAccess(XADM XADAC_INPUTSEEK, EndGetI32(bptr+3), 0, ai);
         }
       }
 
@@ -736,11 +787,11 @@ XADUNARCHIVE(Ace)
   {
     xadSTRPTR buf;
 
-    if((buf = (xadSTRPTR) xadAllocVec(XADM fi->xfi_CrunchSize+fi->xfi_Size, XADMEMF_PUBLIC)))
+    if((buf = (xadSTRPTR) xadAllocVec(XADM fi->xfi_CrunchSize+fi->xfi_Size+4, XADMEMF_PUBLIC)))
     {
       if(!(err = xadHookAccess(XADM XADAC_READ, fi->xfi_CrunchSize, buf, ai)))
       {
-        if(!(err = AceDecrComment((xadUINT8 *)buf, (xadUINT8 *)(buf+fi->xfi_CrunchSize), (xadUINT32)fi->xfi_CrunchSize, xadMasterBase)))
+        if(!(err = AceDecrComment((xadUINT8 *)buf, (xadUINT8 *)(buf+fi->xfi_CrunchSize), (xadUINT32)fi->xfi_CrunchSize, (xadUINT32)fi->xfi_Size, xadMasterBase)))
           err = xadHookAccess(XADM XADAC_WRITE, fi->xfi_Size, buf+fi->xfi_CrunchSize, ai);
       }
       xadFreeObjectA(XADM buf, 0);

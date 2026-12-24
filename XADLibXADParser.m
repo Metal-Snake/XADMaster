@@ -259,9 +259,11 @@ name:(NSString *)name propertiesToAdd:(NSMutableDictionary *)props
 
 -(NSMutableDictionary *)dictionaryForDiskInfo:(struct xadDiskInfo *)info
 {
-	int sectors;
+	// [Xee] 64 bits: all the numbers come from the file.
+	uint64_t sectors;
+
 	if(!(info->xdi_Flags&(XADDIF_NOCYLINDERS|XADDIF_NOCYLSECTORS)))
-	sectors=(info->xdi_HighCyl-info->xdi_LowCyl+1)*info->xdi_CylSectors;
+	sectors=info->xdi_HighCyl<info->xdi_LowCyl?0:((uint64_t)info->xdi_HighCyl-info->xdi_LowCyl+1)*info->xdi_CylSectors;
 	else sectors=info->xdi_TotalSectors;
 
 	NSString *filename=[[self name] stringByDeletingPathExtension];
@@ -291,7 +293,7 @@ name:(NSString *)name propertiesToAdd:(NSMutableDictionary *)props
 		if(info->xfi_Flags&XADFIF_CRYPTED) pass=[self encodedCStringPassword];
 
 		if(info->xfi_Flags&XADFIF_NOUNCRUNCHSIZE) data=[NSMutableData data];
-		else data=[NSMutableData dataWithCapacity:(long)info->xfi_Size];
+		else data=[NSMutableData dataWithCapacity:MIN((unsigned long long)info->xfi_Size,0x1000000)];
 
 		struct Hook outhook;
 		outhook.h_Entry=OutFunc;
@@ -307,7 +309,7 @@ name:(NSString *)name propertiesToAdd:(NSMutableDictionary *)props
 	{
 		struct xadDiskInfo *info=[[dict objectForKey:@"LibXADDiskInfo"] pointerValue];
 
-		data=[NSMutableData dataWithCapacity:[[dict objectForKey:XADFileSizeKey] unsignedIntValue]];
+		data=[NSMutableData dataWithCapacity:MIN([[dict objectForKey:XADFileSizeKey] unsignedLongLongValue],0x1000000)];
 
 		struct Hook outhook;
 		outhook.h_Entry=OutFunc;
@@ -424,7 +426,10 @@ static xadUINT32 OutFunc(struct Hook *hook,xadPTR object,struct xadHookParam *pa
 			return XADERR_OK;
 
 		case XADHC_WRITE:
+			// [Xee] Files of these formats are small. Do not let a damaged one fill the memory.
+			if([data length]+param->xhp_BufferSize>0x20000000) return XADERR_OUTPUT;
 			[data appendBytes:param->xhp_BufferPtr length:(long)param->xhp_BufferSize];
+			param->xhp_DataPos+=param->xhp_BufferSize; // [Xee] DMS files stop at this position
 			return XADERR_OK;
 
  		default:

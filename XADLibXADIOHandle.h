@@ -95,6 +95,7 @@ struct xadInOut {
 
 	// Extra fields for use by the xadIO emulation
 	CSHandle *inputhandle;
+	int bytesbehindend;
 	NSMutableData *outputdata;
 };
 

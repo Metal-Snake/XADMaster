@@ -212,6 +212,11 @@ static xadINT32 parsedir(struct DiskParseData *parse)
   {
     curdirname = parse->CurDir->xfi_FileName;
     curnamesize = strlen((const char *)curdirname);
+    if(curnamesize > 16384) /* [Xee] the paths of very deep directories fill the memory */
+    {
+      ++parse->Corrupt;
+      return 0;
+    }
   }
 
   ii = parse->ai->xai_ImageInfo;
@@ -261,7 +266,10 @@ static xadINT32 parsedir(struct DiskParseData *parse)
               err = XADERR_NOMEMORY;
             break;
           case ST_SOFTLINK:
-            j = strlen((const char *)fh->afs_SoftLinkName)+1;
+            /* [Xee] not necessarily terminated */
+            for(j = 0; j < ii->xii_SectorSize-56*4-1 && ((xadUINT8 *)fh->afs_SoftLinkName)[j]; ++j)
+              ;
+            ((xadUINT8 *)fh->afs_SoftLinkName)[j++] = 0;
             if((fi = (struct xadFileInfo *) xadAllocObject(XADM XADOBJ_FILEINFO, XAD_OBJNAMESIZE,
             fh->afs_Name[0] + curnamesize+1+1+j,fh->afs_Comment[0] ? XAD_OBJCOMMENTSIZE :
             TAG_DONE, fh->afs_Comment[0]+1, TAG_DONE)))
@@ -533,7 +541,8 @@ XADUNARCHIVE(FSAmiga)
 
   blksize = ai->xai_ImageInfo->xii_SectorSize;
   size = ai->xai_CurFile->xfi_Size;
-
+  if(size > ai->xai_InSize) /* [Xee] a loop of blocks would fill the memory */
+    return XADERR_ILLEGALDATA;
   if((buf = (xadSTRPTR) xadAllocVec(XADM blksize*11, XADMEMF_PUBLIC)))
   {
     if(!(err = getdiskblock(xadMasterBase, ai, (xadUINT32)(uintptr_t) ai->xai_CurFile->xfi_PrivateInfo, buf, 1)))

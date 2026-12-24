@@ -198,6 +198,7 @@ struct DMSTrack {
 #define DMSMAX_FREQ     0x8000          /* DMSupdates tree when the */
 
 struct DMSData {
+  xadSTRPTR             inend; /* [Xee] end of the input data */
   xadUINT32             bitbuf;
   xadSTRPTR             indata;
   xadUINT8              bitcount;
@@ -312,9 +313,10 @@ static const xadUINT8 DMS_d_len[256] = {
 
 /****************************************************************************/
 
-static xadINT32 DMSUnpRLE(xadSTRPTR *res, xadUINT32 size, struct xadMasterBase *xadMasterBase)
+/* [Xee] insize is new: the input was read without any limit */
+static xadINT32 DMSUnpRLE(xadSTRPTR *res, xadUINT32 size, xadUINT32 insize, struct xadMasterBase *xadMasterBase)
 {
-  xadSTRPTR out, outstore, outend, in = *res;
+  xadSTRPTR out, outstore, outend, in = *res, inend = *res + insize;
   xadUINT16 n;
   xadUINT8 a,b;
   xadINT32 err = 0;
@@ -326,6 +328,12 @@ static xadINT32 DMSUnpRLE(xadSTRPTR *res, xadUINT32 size, struct xadMasterBase *
 
   while(out < outend && !err)
   {
+    if(inend - in < 5 && (in >= inend || (*in == 0x90 && (inend - in < 2 ||
+    (in[1] && (inend - in < 3 || in[1] == 0xFF))))))
+    {
+      err = XADERR_ILLEGALDATA;
+      break;
+    }
     if((a = *(in++)) != 0x90)
       *(out++) = a;
     else if(!(b = *(in++)))
@@ -362,7 +370,7 @@ static xadINT32 DMSUnpRLE(xadSTRPTR *res, xadUINT32 size, struct xadMasterBase *
 #define DMSGETBITS(n) ((xadUINT16)(d->bitbuf >> (d->bitcount-(n))))
 #define DMSDROPBITS(n) {d->bitbuf &= DMS_mask_bits[d->bitcount-=(n)]; \
         while (d->bitcount<16) {d->bitbuf = (d->bitbuf << 8) | \
-        *d->indata++;  d->bitcount += 8;}}
+        (d->indata < d->inend ? *d->indata++ : 0);  d->bitcount += 8;}}
 
 static void DMSinitbitbuf(xadSTRPTR in, struct DMSData *d)
 {
@@ -401,7 +409,10 @@ static xadINT32 DMSUnpQUICK(xadSTRPTR *res, xadUINT32 size, struct DMSData *d, s
       i = d->RTV_Quick - DMSGETBITS(8) - 1;
       DMSDROPBITS(8);
       if(j + out > outend)
+      {
         err = XADERR_ILLEGALDATA;
+        break; /* [Xee] did not end */
+      }
       else
         while(j--)
           *out++ = d->Text[d->RTV_Quick++ & 0xFF] = d->Text[i++ & 0xFF];
@@ -454,7 +465,10 @@ static xadINT32 DMSUnpMEDIUM(xadSTRPTR *res, xadUINT32 size, struct DMSData *d, 
       i = (xadUINT16) (d->RTV_Medium - c - 1);
 
       if(j + out > outend)
+      {
         err = XADERR_ILLEGALDATA;
+        break; /* [Xee] did not end */
+      }
       else
         while(j--)
           *out++ = d->Text[d->RTV_Medium++ & 0x3FFF] = d->Text[i++ & 0x3FFF];
@@ -608,7 +622,10 @@ static xadINT32 DMSUnpDEEP(xadSTRPTR *res, xadUINT32 size, struct DMSData *d, st
       j = (xadUINT16) (c - 255 + DMSTHRESHOLD);
       i = (xadUINT16) (d->RTV_Deep - DMSDecodePosition(d) - 1);
       if(j + out > outend)
+      {
         err = XADERR_ILLEGALDATA;
+        break; /* [Xee] did not end */
+      }
       else
         while (j--)
           *out++ = d->Text[d->RTV_Deep++ & 0x3FFF] = d->Text[i++ & 0x3FFF];
@@ -749,7 +766,9 @@ static xadUINT16 DMSdecode_c(struct DMSData *d)
       else
         j = d->left[j];
       m >>= 1;
-    } while (j >= DMSN1);
+    } while (j >= DMSN1 && m);
+    if(j >= DMSN1 || d->c_len[j] < 12) /* [Xee] not in the table: damaged */
+      return 0;
     DMSDROPBITS(d->c_len[j] - 12);
   }
   return j;
@@ -776,7 +795,9 @@ static xadUINT16 DMSdecode_p(struct DMSData *d)
       else
         j = d->left[j];
       m >>= 1;
-    } while (j >= d->np);
+    } while (j >= d->np && m);
+    if(j >= d->np || d->pt_len[j] < 8) /* [Xee] not in the table: damaged */
+      return d->lastlen;
     DMSDROPBITS(d->pt_len[j] - 8);
   }
 
@@ -1020,33 +1041,38 @@ struct xadMasterBase *xadMasterBase, xadSTRPTR *res, struct DMSData *d)
   }
 
   *res = inbuf;
-
+  d->inend = (xadSTRPTR) inbuf + cmode;
   if(d->UsePwd == DMSPWD_USE && d->PassCRC)
     DecryptDMS(inbuf, cmode, d);
 
   switch(t->CModeTrk)
   {
-  case DMSCOMP_NOCOMP: break;
-  case DMSCOMP_SIMPLE: err = DMSUnpRLE(res, upsize, xadMasterBase); break;
+  case DMSCOMP_NOCOMP:
+    if(upsize > cmode) /* [Xee] the caller uses upsize bytes */
+      err = XADERR_ILLEGALDATA;
+    break;
+  case DMSCOMP_SIMPLE: err = DMSUnpRLE(res, upsize, cmode, xadMasterBase); break;
   case DMSCOMP_QUICK:
     if(!(err = DMSUnpQUICK(res, rtsize, d, xadMasterBase)))
-      err = DMSUnpRLE(res, upsize, xadMasterBase);
+      err = DMSUnpRLE(res, upsize, rtsize, xadMasterBase);
     break;
   case DMSCOMP_MEDIUM:
     if(!(err = DMSUnpMEDIUM(res, rtsize, d, xadMasterBase)))
-      err = DMSUnpRLE(res, upsize, xadMasterBase);
+      err = DMSUnpRLE(res, upsize, rtsize, xadMasterBase);
     break;
   case DMSCOMP_DEEP:
     if(!(err = DMSUnpDEEP(res, rtsize, d, xadMasterBase)))
-      err = DMSUnpRLE(res, upsize, xadMasterBase);
+      err = DMSUnpRLE(res, upsize, rtsize, xadMasterBase);
     break;
   case DMSCOMP_HEAVY1: case DMSCOMP_HEAVY2:
     if(t->CModeTrk == DMSCOMP_HEAVY1)
       err = DMSUnpHEAVY(res, rtsize, t->CFlag & ~DMSCFLAG_HEAVY2, d, xadMasterBase);
     else
       err = DMSUnpHEAVY(res, rtsize, t->CFlag | DMSCFLAG_HEAVY2, d, xadMasterBase);
+    if(!(t->CFlag & DMSCFLAG_HEAVYRLE) && !err && upsize > rtsize)
+      err = XADERR_ILLEGALDATA; /* [Xee] the caller uses upsize bytes */
     if(t->CFlag & DMSCFLAG_HEAVYRLE && !err)
-      err = DMSUnpRLE(res, upsize, xadMasterBase);
+      err = DMSUnpRLE(res, upsize, rtsize, xadMasterBase);
     break;
   default: err = XADERR_DECRUNCH; break;
   }
@@ -1347,6 +1373,7 @@ XADGETINFO(DMS)
             return XADERR_NOMEMORY;
           if(!(err = xadHookAccess(XADM XADAC_READ, EndGetM16(t.UnpackedSize), fi->xfi_FileName, ai)))
           {
+            struct DMSTrack name = t; /* [Xee] t is read again below */
             i = (xadUINT32)ai->xai_InPos;
             j = 0;
             while(j < EndGetM32(h.UnpackedSize) && !err)
@@ -1362,7 +1389,10 @@ XADGETINFO(DMS)
             {
               if(EndGetM32(h.InfoFlags) & DMSINFO_ENCRYPT)
                 fi->xfi_Flags = XADFIF_CRYPTED;
-              if(!fi->xfi_FileName[0]) /* This is a 2.04 FMS files */
+              if(!fi->xfi_FileName[0] && (EndGetM16(name.UnpackedSize) < 17 || EndGetM16(name.UnpackedSize) <
+              17 + ((fi->xfi_FileName[16] & 0x80) ? (fi->xfi_FileName[16]&0x7F)+1 : 0)))
+                err = XADERR_ILLEGALDATA; /* [Xee] too short for the information */
+              else if(!fi->xfi_FileName[0]) /* This is a 2.04 FMS files */
               {
                 struct FMSInfo {
                   xadUINT8 prot[4];
@@ -1390,6 +1420,9 @@ XADGETINFO(DMS)
               fi->xfi_Flags |= XADFIF_SEEKDATAPOS;
               fi->xfi_Size = EndGetM32(h.UnpackedSize);
               fi->xfi_CrunchSize = EndGetM32(h.PackedSize);
+              if(err)
+                xadFreeObjectA(XADM fi, 0);
+              else
               err = xadAddFileEntry(XADM fi, ai, XAD_SETINPOS, ai->xai_InPos, TAG_DONE);
               fi = 0;
             }
@@ -1461,7 +1494,7 @@ XADUNARCHIVE(DMS)
 #else
 
   if((ai->xai_CurFile && !(ai->xai_CurFile->xfi_Flags & XADFIF_CRYPTED)) ||
-  !(ai->xai_CurDisk->xdi_Flags & XADDIF_CRYPTED))
+  (!ai->xai_CurFile && !(ai->xai_CurDisk->xdi_Flags & XADDIF_CRYPTED))) /* [Xee] no CurDisk for files */
     pwd = 0;
   else if(!pwd)
     return XADERR_PASSWORD;
@@ -1639,7 +1672,9 @@ XADGETINFO(SDSSFX)
     j = (xadINT32)ai->xai_InPos;
     if(!(err = xadHookAccess(XADM XADAC_READ, sizeof(struct SDSSFXData), &sd, ai)))
     {
-      if(!(i = strlen((char *)sd.Name)))
+      for(i = 0; i < sizeof(sd.Name) && sd.Name[i]; ++i) /* [Xee] not necessarily terminated */
+        ;
+      if(!i)
         break; /* last entry */
       else if((fi = (struct xadFileInfo *) xadAllocObject(XADM XADOBJ_FILEINFO,
       XAD_OBJNAMESIZE, i, TAG_DONE)))
@@ -1668,15 +1703,6 @@ XADGETINFO(SDSSFX)
   return ai->xai_FileInfo ? 0 : XADERR_ILLEGALDATA;
 }
 
-struct DMSDataShort {
-  xadUINT32     bitbuf;
-  xadSTRPTR     indata;
-  xadUINT8      bitcount;
-  xadUINT8      DidInit;
-  xadUINT16     RTV_Medium;
-  xadUINT8      Text[32768];
-};
-
 XADUNARCHIVE(SDSSFX)
 {
   xadINT32 err;
@@ -1688,15 +1714,19 @@ XADUNARCHIVE(SDSSFX)
   {
     struct DMSData *d;
 
-    if((d = (struct DMSData *) xadAllocVec(XADM sizeof(struct DMSDataShort), XADMEMF_PUBLIC|XADMEMF_CLEAR)))
+    if((d = (struct DMSData *) xadAllocVec(XADM sizeof(struct DMSData), XADMEMF_PUBLIC|XADMEMF_CLEAR)))
     {
       xadSTRPTR buf;
 
       if((buf = (xadSTRPTR) xadAllocVec(XADM fi->xfi_CrunchSize, XADMEMF_PUBLIC)))
       {
         d->RTV_Medium = 0x3FBE;
-
-        if(!(err = xadHookAccess(XADM XADAC_READ, fi->xfi_CrunchSize, buf, ai)))
+        d->inend = buf + fi->xfi_CrunchSize;
+        /* [Xee] 12 bits make 66 bytes at most. A size of 0xFFFFFFFF overflowed the
+         * size of the buffer. */
+        if(fi->xfi_Size > fi->xfi_CrunchSize * 64)
+          err = XADERR_ILLEGALDATA;
+        else if(!(err = xadHookAccess(XADM XADAC_READ, fi->xfi_CrunchSize, buf, ai)))
         {
           if(!(err = DMSUnpMEDIUM(&buf, (xadUINT32)fi->xfi_Size, d, xadMasterBase)))
           {

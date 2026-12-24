@@ -50,7 +50,12 @@ void DebugClient(const struct xadArchiveInfo *ai, const xadSTRING *, ...);      
 
 #include "clients/Ace.c"
 #include "clients/AMPK.c"
+/* [Xee] These read big-endian numbers in the byte order of the machine, so
+ * they never recognise a real file on a little-endian Mac. All they can do
+ * there is to parse files made up to attack them. */
+#ifdef __BIG_ENDIAN__
 #include "clients/CrunchDisk.c"
+#endif
 //#include "clients/DCS.c" // uses XPK only, not supported
 #include "clients/DMS.c"
 #include "clients/FS_Amiga.c"
@@ -58,15 +63,21 @@ void DebugClient(const struct xadArchiveInfo *ai, const xadSTRING *, ...);      
 #include "clients/FS_SOS.c"
 #include "clients/IFF-CDAF.c"
 #include "clients/LhA.c"
+#ifdef __BIG_ENDIAN__
 #include "clients/LhF.c"
+#endif
 //#include "clients/MDC.c" // uses XPK only, not supported
+#ifdef __BIG_ENDIAN__
 #include "clients/MXM-SimpleArc.c"
+#endif
 //#include "clients/PackDev.c" // uses XPK only, not supported
 //#include "clients/PackDisk.c" // uses XPK only, not supported
 //#include "clients/SuperDuper3.c" // uses XPK only, not supported
 //#include "clients/xDisk.c" // uses XPK only, not supported
 //#include "clients/xMash.c" // uses XPK only, not supported
+#ifdef __BIG_ENDIAN__
 #include "clients/Zoom.c"
+#endif
 
 const struct xadClient * const RealFirstClient = XADNEXTCLIENT;
 

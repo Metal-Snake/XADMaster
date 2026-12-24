@@ -173,18 +173,21 @@ static void xadIOChecksum(struct xadInOut *io, xadUINT32 size)
 
 /* AMPK1 ******************************************************************************************/
 
+/* [Xee] The original has these as separate arrays and reads one behind the end
+ * of the other on purpose. That is undefined, so there is one array now. */
+#define AMPK1VAR7 0
+#define AMPK1VAR8 314
+#define AMPK1VAR9 628
+#define AMPK1VAR10 629
+#define AMPK1VAR11 943
+#define AMPK1VAR12 944
+#define AMPK1VAR13 1258
+#define AMPK1VAR14 1259
+#define AMPK1VAR15 1260
+
 struct AMPK1Data {
   xadUINT8      datfield[0x1000];
-  xadUINT16     Var7[314];      /* This separation mostly is a result */
-  xadUINT16     Var8[314];      /* of reassembling and not a real need */
-  xadUINT16     Var9[1];
-  xadUINT16     Var10[314];
-  xadUINT16     Var11[1];
-  xadUINT16     Var12[314];
-  xadUINT16     Var13[1];
-  xadUINT16     Var14[1];
-  xadUINT16     Var15[4095];
-  xadUINT16     Var16[1];
+  xadUINT16     vars[5356];
 };
 
 static xadINT32 DecrAMPK1(struct xadInOut *io)
@@ -201,32 +204,32 @@ static xadINT32 DecrAMPK1(struct xadInOut *io)
 
   for(i = 314; i; --i)
   {
-    dat->Var7[i-1] = i;
-    dat->Var8[i] = i-1;
-    dat->Var10[i] = 1;
-    dat->Var11[i] = dat->Var12[i] + dat->Var10[i];
+    dat->vars[AMPK1VAR7+i-1] = i;
+    dat->vars[AMPK1VAR8+i] = i-1;
+    dat->vars[AMPK1VAR10+i] = 1;
+    dat->vars[AMPK1VAR11+i] = dat->vars[AMPK1VAR12+i] + dat->vars[AMPK1VAR10+i];
   }
   for(i = 0x1000; i; --i)
-    dat->Var13[i] = dat->Var14[i] + (10000 / (i + 200));
+    dat->vars[AMPK1VAR13+i] = dat->vars[AMPK1VAR14+i] + (10000 / (i + 200));
 
   memset(dat->datfield, ' ', k);
 
   while(!(io->xio_Flags & (XADIOF_LASTOUTBYTE|XADIOF_ERROR)))
   {
     i = w - u;
-    r = ((dat->Var12[0] * (v - u + 1))-1)/i;
+    r = ((dat->vars[AMPK1VAR12+0] * (v - u + 1))-1)/i;
     j = 1;
     s = 314;
     while(j < s)
     {
       t = (s + j)>>1;
-      if(dat->Var12[t] > r)
+      if(dat->vars[AMPK1VAR12+t] > r)
         j = ++t;
       else
         s = t;
     } /* returns j */
-    w = ((dat->Var11[j] * i) / dat->Var12[0]) + u;
-    u += (i * dat->Var12[j]) / dat->Var12[0];
+    w = ((dat->vars[AMPK1VAR11+j] * i) / dat->vars[AMPK1VAR12+0]) + u;
+    u += (i * dat->vars[AMPK1VAR12+j]) / dat->vars[AMPK1VAR12+0];
 
     for(;;)
     {
@@ -245,35 +248,35 @@ static xadINT32 DecrAMPK1(struct xadInOut *io)
       v = (v<<1) + xadIOGetBitsHigh(io, 1);
     }
 
-    i = dat->Var8[j];
-    if(dat->Var12[0] >= 0x7FFF)
+    i = dat->vars[AMPK1VAR8+j];
+    if(dat->vars[AMPK1VAR12+0] >= 0x7FFF)
     {
       s = 0;
       for(r = 314; r; --r)
       {
-        dat->Var12[r] = s;
-        dat->Var10[r] = (dat->Var10[r] + 1)>>1;
-        s += dat->Var10[r];
+        dat->vars[AMPK1VAR12+r] = s;
+        dat->vars[AMPK1VAR10+r] = (dat->vars[AMPK1VAR10+r] + 1)>>1;
+        s += dat->vars[AMPK1VAR10+r];
       }
-      dat->Var12[0] = s;
+      dat->vars[AMPK1VAR12+0] = s;
     }
 
-    for(r = j; dat->Var10[r] == dat->Var9[r]; --r)
+    for(r = j; dat->vars[AMPK1VAR10+r] == dat->vars[AMPK1VAR9+r]; --r)
       ;
 
     if(r < j)
     {
-      s = dat->Var8[r];
-      t = dat->Var8[j];
-      dat->Var8[r] = t;
-      dat->Var8[j] = s;
-      dat->Var7[s] = j;
-      dat->Var7[t] = r;
+      s = dat->vars[AMPK1VAR8+r];
+      t = dat->vars[AMPK1VAR8+j];
+      dat->vars[AMPK1VAR8+r] = t;
+      dat->vars[AMPK1VAR8+j] = s;
+      dat->vars[AMPK1VAR7+s] = j;
+      dat->vars[AMPK1VAR7+t] = r;
     }
-    ++dat->Var10[r];
+    ++dat->vars[AMPK1VAR10+r];
 
     while(r--)
-      ++dat->Var12[r];
+      ++dat->vars[AMPK1VAR12+r];
 
     if(i < 0x100)
     {
@@ -283,20 +286,20 @@ static xadINT32 DecrAMPK1(struct xadInOut *io)
     else
     {
       l = w - u;
-      r = ((dat->Var14[0] * (v - u + 1)-1)/l);
+      r = ((dat->vars[AMPK1VAR14+0] * (v - u + 1)-1)/l);
       j = 1;
       s = 0x1000;
       while(j < s)
       {
         t = (s + j)>>1;
-        if(dat->Var14[t] > r)
+        if(dat->vars[AMPK1VAR14+t] > r)
           j = ++t;
         else
           s = t;
       }
       --j; /* return j */
-      w = ((dat->Var14[j] * l) / dat->Var14[0]) + u;
-      u += (l * dat->Var15[j]) / dat->Var14[0];
+      w = ((dat->vars[AMPK1VAR14+j] * l) / dat->vars[AMPK1VAR14+0]) + u;
+      u += (l * dat->vars[AMPK1VAR15+j]) / dat->vars[AMPK1VAR14+0];
 
       for(;;)
       {
@@ -798,7 +801,10 @@ static xadINT32 CBMunpack(struct xadInOut *io)
         while(code > 255) /* Decompose string */
         {
           if(lzstack >= CBMLZSTACKSIZE)
+          {
             io->xio_Error = XADERR_DECRUNCH;
+            break; /* [Xee] the table can contain a loop */
+          }
           else
             cd->Stack[lzstack++] = cd->Table[code].ext;
           code = cd->Table[code].prefix;
@@ -975,7 +981,7 @@ XADGETINFO(AMPK)
                   {
                     fi->xfi_DataPos = ai->xai_InPos;
                     fi->xfi_PrivateInfo = (xadPTR)(uintptr_t) fl.CrunchType;
-                    fi->xfi_EntryInfo = ampktype[fl.CrunchType];
+                    fi->xfi_EntryInfo = fl.CrunchType < 4 ? ampktype[fl.CrunchType] : 0; /* [Xee] */
                     for(i = 0; i < dirnamesize + et.NameSize; ++i)
                       fi->xfi_FileName[i] = dirname[i];
                     fi->xfi_CrunchSize = fl.CrunchType ? crunchedSize : size;
@@ -1418,7 +1424,9 @@ XADUNARCHIVE(CompDisk)
           err = xadHookAccess(XADM XADAC_READ, 512*22, buf, ai);
         else
         {
-          if(!(err = xadHookAccess(XADM XADAC_READ, j, buf2, ai)))
+          if(j < 0 || j > 512*22) /* [Xee] would be read behind the buffer */
+            err = XADERR_ILLEGALDATA;
+          else if(!(err = xadHookAccess(XADM XADAC_READ, j, buf2, ai)))
           {
             struct xadInOut *io;
 
@@ -1604,6 +1612,8 @@ struct xadArchiveInfo *ai)
       if(bits&(1<<i))
       {
         endpos -= blksize;
+        if(endpos < 0) /* [Xee] more blocks announced than there is data */
+          return XADERR_ILLEGALDATA;
         if(endpos != i*blksize)
           xadCopyMem(XADM data+endpos, data+(i*blksize), blksize);
       }
@@ -1800,7 +1810,7 @@ struct ArcCBMPrivate {
 static xadINT32 ArcCBMScanSize(struct xadArchiveInfo *ai,
 struct xadFileInfo *fi, xadUINT8 *data, struct xadMasterBase *xadMasterBase)
 {
-  xadINT32 i=0, err = 0;
+  xadINT32 i=254*2, err = 0; /* [Xee] the position if nothing is read below */
   xadSTRPTR buf;
   xadUINT32 bufsize, fsize, pos;
 
@@ -1812,6 +1822,9 @@ struct xadFileInfo *fi, xadUINT8 *data, struct xadMasterBase *xadMasterBase)
 
   xadCopyMem(XADM data,buf+254,254); /* store the last 254 bytes */
   /* first 254*2 bytes store older buffer and not current data */
+  if(fsize < 254)
+    bufsize = 0; /* [Xee] nothing is read */
+
   while(!err && fsize >= 254)
   {
     if(fsize < bufsize)
@@ -1971,6 +1984,8 @@ XADGETINFO(ArcCBM)
               {
                 blocksize = ((blocksize+253)/254)*254 + (xadUINT32)ai->xai_InPos - insize;
                 if(blocksize > ai->xai_InSize)
+                  blocksize = (xadUINT32)ai->xai_InSize;
+                if(blocksize <= ai->xai_InPos - insize) /* [Xee] same header again, endless loop */
                   blocksize = (xadUINT32)ai->xai_InSize;
                 err = xadAddFileEntry(XADM fi, ai, XAD_SETINPOS, (xadSignSize)blocksize, TAG_DONE);
               }
@@ -2237,7 +2252,8 @@ XADUNARCHIVE(Warp)
             io->xio_InBuffer = (xadUINT8 *)inbuf;
             io->xio_OutBuffer = (xadUINT8 *)outbuf;
             io->xio_OutSize = io->xio_OutBufferSize = (512+16)*11;
-            io->xio_InSize = io->xio_InBufferSize = io->xio_InBufferPos = EndGetM32(dat+22);
+            io->xio_InSize = EndGetM32(dat+22);
+            io->xio_InBufferSize = io->xio_InBufferPos = (512+16)*11; /* [Xee] size of inbuf, not of the data */
 
             switch(dat[19])
             {
@@ -2308,7 +2324,7 @@ XADRECOGDATA(Crunch)
 
   if(size >= 11 && data[0]==0x76 && data[1]==0xFD)
   {
-    for(i = 2; data[i] && i < size; ++i)
+    for(i = 2; i < size && data[i]; ++i)
       ;
 
     /* Check buffer size */
@@ -2324,7 +2340,7 @@ XADRECOGDATA(Crunch)
 
 XADGETINFO(Crunch)
 {
-  xadUINT8 data[256];
+  xadUINT8 data[256+4] = {0}; /* [Xee] room for the end of the strings */
   struct xadFileInfo *fi;
   xadINT32 err;
   int i, j;
@@ -2364,6 +2380,14 @@ XADGETINFO(Crunch)
         while(data[i])
           ++i;
         ++i;
+        if(i > 256) /* [Xee] name too long, the data would start anywhere */
+        {
+          xadFreeObjectA(XADM fi->xfi_FileName, 0);
+          if(fi->xfi_Comment)
+            xadFreeObjectA(XADM fi->xfi_Comment, 0);
+          xadFreeObjectA(XADM fi, 0);
+          return XADERR_ILLEGALDATA;
+        }
         fi->xfi_DataPos = i;
         fi->xfi_CrunchSize = ai->xai_InSize-2-fi->xfi_DataPos;
         fi->xfi_PrivateInfo = (xadPTR)(uintptr_t) data[1];
@@ -2528,8 +2552,9 @@ XADCLIENT(LHWarp) {
   NULL
 };
 
+#ifdef __BIG_ENDIAN__ /* [Xee] reads its numbers in the byte order of the machine */
 XADCLIENT(AmPlusUnpack) {
-  (struct xadClient *)&LHWarp_Client,
+  XADNEXTCLIENT,
   XADCLIENT_VERSION,
   XADMASTERVERSION,
   AMPLUSUNPACK_VERSION,
@@ -2544,8 +2569,10 @@ XADCLIENT(AmPlusUnpack) {
   NULL
 };
 
+#endif
+
 XADFIRSTCLIENT(AMPK) {
-  (struct xadClient *)&AmPlusUnpack_Client,
+  (struct xadClient *)&LHWarp_Client, /* [Xee] without Amiga Plus Unpack, see there */
   XADCLIENT_VERSION,
   XADMASTERVERSION,
   AMPK_VERSION,

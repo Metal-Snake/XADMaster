@@ -139,6 +139,7 @@ struct FATPrivate {
 
 struct FATDiskParseData
 {
+  xadSize                BytesRead; /* [Xee] in directories, finds loops */
   xadUINT32               Corrupt;
   xadUINT32               MaxEntries;
   struct xadArchiveInfo * ai;
@@ -182,6 +183,11 @@ static xadINT32 FATparsedir(struct FATDiskParseData *pd, xadINT32 pos, xadINT32 
   {
     curdirname = pd->CurDir->xfi_FileName;
     curnamesize = strlen((const char *)curdirname);
+    if(curnamesize > 4096) /* [Xee] a directory that contains itself */
+    {
+      ++pd->Corrupt;
+      return 0;
+    }
   }
 
   while(!stop && !err)
@@ -191,8 +197,13 @@ static xadINT32 FATparsedir(struct FATDiskParseData *pd, xadINT32 pos, xadINT32 
     else
       numentr = FATPI(ai)->ClusterSize;
 
-    if(pos + numentr > ai->xai_InSize)
-      ++pd->Corrupt;
+    pd->BytesRead += numentr;
+    /* [Xee] There can not be more directory data than there is data. If there is,
+     * the chain of clusters or the directories form a loop. */
+    if((xadSize)(xadUINT32)pos + numentr > ai->xai_InSize || pd->BytesRead > ai->xai_InSize)
+    {
+      ++pd->Corrupt; stop = 1;
+    }
     else
     {
       numentr /= FATPI(ai)->SecSize;
@@ -224,6 +235,7 @@ static xadINT32 FATparsedir(struct FATDiskParseData *pd, xadINT32 pos, xadINT32 
                   name[13] = 0;
                 else
                   xadCopyMem(XADM name, name+13, 512-13);
+                name[511] = 0; /* [Xee] 39 parts push the end out of the buffer */
                 str = name;
                 LFN = ((mem[i]&0x3F)<<8)+mem[i+13];
                 for(j =  1; j < 11; j += 2)
@@ -365,9 +377,10 @@ XADGETINFO(FSFAT)
 
         if(type == FATTYPE_FAT12 || type == FATTYPE_FAT16)
         {
-          if(!(s = EndGetI16(mem+22) * EndGetI16(mem+11)))
+          s = EndGetI16(mem+22) * EndGetI16(mem+11);
+          if(!s || !mem[13] || s > ai->xai_InSize) /* [Xee] no clusters, or more table than data */
             err = XADERR_FILESYSTEM;
-          else if((ai->xai_PrivateClient = xadAllocVec(XADM s-1+sizeof(struct FATPrivate), XADMEMF_CLEAR)))
+          else if((ai->xai_PrivateClient = xadAllocVec(XADM (xadSize)s+8+sizeof(struct FATPrivate), XADMEMF_CLEAR)))
           {
             FATPI(ai)->Type = type;
             FATPI(ai)->SecSize = EndGetI16(mem+11);
@@ -389,6 +402,7 @@ XADGETINFO(FSFAT)
                 struct xadFileInfo *fi;
 
                 pd.Corrupt = 0;
+                pd.BytesRead = 0;
                 pd.ai = ai;
                 pd.FileList = pd.DirList = pd.CurDir = 0;
                 pd.MasterBase = xadMasterBase;
@@ -428,7 +442,9 @@ XADGETINFO(FSFAT)
         else /* FAT32 */
         {
           s = EndGetI32(mem+36) * EndGetI16(mem+11);
-          if((ai->xai_PrivateClient = xadAllocVec(XADM s-1+sizeof(struct FATPrivate), XADMEMF_CLEAR)))
+          if(!s || !mem[13] || s > ai->xai_InSize || EndGetI32(mem+44) > s/4)
+            err = XADERR_FILESYSTEM; /* [Xee] the first cluster was used as index without a check */
+          else if((ai->xai_PrivateClient = xadAllocVec(XADM (xadSize)s+8+sizeof(struct FATPrivate), XADMEMF_CLEAR)))
           {
             FATPI(ai)->Type = type;
             FATPI(ai)->SecSize = EndGetI16(mem+11);
@@ -448,6 +464,7 @@ XADGETINFO(FSFAT)
                 struct xadFileInfo *fi;
 
                 pd.Corrupt = 0;
+                pd.BytesRead = 0;
                 pd.ai = ai;
                 pd.FileList = pd.DirList = pd.CurDir = 0;
                 pd.MasterBase = xadMasterBase;
@@ -508,8 +525,13 @@ XADUNARCHIVE(FSFAT)
 
   i = (xadUINT32)ai->xai_CurFile->xfi_Size;
   block = (xadUINT32)(uintptr_t) ai->xai_CurFile->xfi_PrivateInfo;
+  if(i > ai->xai_InSize)
+    return XADERR_ILLEGALDATA; /* [Xee] a loop of clusters would fill the memory */
+
   while(i && !err)
   {
+    if(block < 2 || block > FATPI(ai)->MaxNumClusters)
+      return XADERR_ILLEGALDATA; /* [Xee] index into the FAT */
     s = FATPI(ai)->StartBlock+(block-2)*FATPI(ai)->ClusterSize;
     if(s + FATPI(ai)->ClusterSize > ai->xai_InSize)
       err = XADERR_ILLEGALDATA;

@@ -125,6 +125,9 @@ static xadINT32 DeShrink(struct xadInOut *io, xadUINT8 bits)
   struct xadMasterBase *xadMasterBase = io->xio_xadMasterBase;
   struct ShrinkBuf *sb;
 
+  if(bits > 14) /* [Xee] comes from the file, 1<<(10+bits) is the window size */
+    return XADERR_ILLEGALDATA;
+
   if((sb = (struct ShrinkBuf *) xadAllocVec(XADM sizeof(struct ShrinkBuf), XADMEMF_CLEAR)))
   {
     if((window = (xadSTRPTR) xadAllocVec(XADM 1<<(10+bits), XADMEMF_CLEAR)))
@@ -195,6 +198,12 @@ static xadINT32 DeShrink(struct xadInOut *io, xadUINT8 bits)
 
           sb->bitbuf -= l;
           sb->bitcount = ShrinkSub3(sb->data[m], sb);
+          if(!sb->bitcount) /* [Xee] a symbol that does not exist: the loop below would never end */
+          {
+            io->xio_Error = XADERR_ILLEGALDATA;
+            io->xio_Flags |= XADIOF_ERROR;
+            break;
+          }
 
           l = 3 + (sb->data[1] >> 10);
           for(i = m; i; i >>= 1)
@@ -359,7 +368,10 @@ XADGETINFO(IFF_CDAF)
     if(!(err = xadHookAccess(XADM XADAC_READ, sizeof(struct CDAFfile), &cf, ai)))
     {
       i = ((EndGetM32(cf.ChunkSize) - (sizeof(struct CDAFfile) - 8))+1)&(~1);
-      if(i <= 256)
+      name = 0;
+      if(i < 0) /* [Xee] chunk smaller than its header */
+        err = XADERR_ILLEGALDATA;
+      else if(i <= 256)
         name = (xadSTRPTR) buffer;
       else if(!(name = xadAllocVec(XADM i, XADMEMF_ANY)))
         err = XADERR_NOMEMORY;
@@ -709,6 +721,7 @@ XADGETINFO(SPackSFX)
 
 /**************************************************************************************************/
 
+#if 0 /* [Xee] see Shrink */
 XADCLIENT(SPackSFX) {
   XADNEXTCLIENT,
   XADCLIENT_VERSION,
@@ -741,8 +754,12 @@ XADCLIENT(SPack) {
   NULL
 };
 
+#endif
+
 XADCLIENT(Shrink) {
-  (struct xadClient *) &SPack_Client,
+  /* [Xee] S-Pack and S-Pack SFX left out: they compute file positions from
+   * pointers and never worked in 64 bits. */
+  XADNEXTCLIENT,
   XADCLIENT_VERSION,
   XADMASTERVERSION,
   SHRINK_VERSION,

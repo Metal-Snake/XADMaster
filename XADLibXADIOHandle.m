@@ -36,7 +36,8 @@ static xadUINT8 xadIOGetFunc(struct xadInOut *io);
 
 -(id)initWithHandle:(CSHandle *)handle length:(off_t)outlength
 {
-	if((self=[super initWithData:[NSMutableData dataWithCapacity:(long)outlength]]))
+	// [Xee] The length comes from the file. Do not get that much memory before anything is unpacked.
+	if((self=[super initWithData:[NSMutableData dataWithCapacity:(long)MAX(0,MIN(outlength,0x1000000))]]))
 	{
 		[self setParentHandle:handle];
 		inlen=[handle fileSize];
@@ -201,7 +202,9 @@ static xadUINT8 xadIOGetFunc(struct xadInOut *io)
 	{
 		if(!io->xio_InSize)
 		{
-			if(!(io->xio_Flags & XADIOF_NOINENDERR))
+			// [Xee] Some decoders read ahead a few bytes, but without a limit a short file
+			// kept producing data from zeroes until it reached its claimed size of 4 GB.
+			if(!(io->xio_Flags & XADIOF_NOINENDERR) || ++io->bytesbehindend>1024)
 			{
 				io->xio_Error = XADERR_DECRUNCH;
 				io->xio_Flags |= XADIOF_ERROR;
