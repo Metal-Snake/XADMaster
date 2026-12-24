@@ -106,6 +106,10 @@ int ReplaceLZWSymbol(LZW *self,int oldsymbol,int symbol)
 {
 	if(symbol>=self->numsymbols) return LZWInvalidCodeError;
 
+	// [Xee] A symbol that the previous one continues would continue itself, without an end.
+	for(int parent=self->prevsymbol;parent>=0;parent=self->nodes[parent].parent)
+	if(parent==oldsymbol) return LZWInvalidCodeError;
+
 	self->nodes[oldsymbol].parent=self->prevsymbol;
 	self->nodes[oldsymbol].chr=FindFirstByte(self->nodes,symbol);
 

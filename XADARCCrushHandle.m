@@ -84,11 +84,15 @@
 		// Code 0x100 is the EOF code.
 		if(symbol==0x100) CSByteStreamEOF(self);
 
+		// [Xee] Only the string that is about to be added may be missing in the table.
+		int numsymbols=LZWSymbolCount(lzw);
+		if(symbol>numsymbols||symbol>=8192) [XADException raiseDecrunchException];
+
 		// Walk through the LZW tree, and set the usage count of the current
 		// string and all its parents to 4. This is not necessary for literals,
 		// but we do it anyway for simplicity.
 		LZWTreeNode *nodes=LZWSymbols(lzw);
-		int marksymbol=symbol;
+		int marksymbol=symbol<numsymbols?symbol:-1;
 		while(marksymbol>=0)
 		{
 			usage[marksymbol]=4;
