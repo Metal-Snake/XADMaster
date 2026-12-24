@@ -78,6 +78,7 @@ name:(NSString *)name propertiesToAdd:(NSMutableDictionary *)props
 				{
 					[props setObject:[NSNumber numberWithInt:j] forKey:@"ISO9660ImageBlockSize"];
 					[props setObject:[NSNumber numberWithInt:i-j*16] forKey:@"ISO9660ImageBlockOffset"];
+					[props setObject:[NSNumber numberWithInt:i] forKey:XADSignatureOffset]; // [Xee]
 					return YES;
 				}
 			}
@@ -94,6 +95,7 @@ name:(NSString *)name propertiesToAdd:(NSMutableDictionary *)props
 					[props setObject:[NSNumber numberWithBool:YES] forKey:@"ISO9660ImageIsHighSierra"];
 					[props setObject:[NSNumber numberWithInt:j] forKey:@"ISO9660ImageBlockSize"];
 					[props setObject:[NSNumber numberWithInt:i-j*16] forKey:@"ISO9660ImageBlockOffset"];
+					[props setObject:[NSNumber numberWithInt:i] forKey:XADSignatureOffset]; // [Xee]
 					return YES;
 				}
 			}

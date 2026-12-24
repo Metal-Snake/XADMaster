@@ -319,6 +319,23 @@ resourceFork:(XADResourceFork *)fork name:(NSString *)name propertiesToAdd:(NSMu
 
     [validParsersInformation sortUsingFunction:CompareParserSignaturesLocations context:nil];
 
+    // [Xee] A signature can also belong to a file inside of a disk image or a cpio archive, whose
+    // parsers come later. These are meant if they start before it. Otherwise it is the other way
+    // around, for example a self-extracting archive with a disk image inside.
+    for(Class containerClass in [NSArray arrayWithObjects:[XADISO9660Parser class],[XADCpioParser class],nil])
+    {
+        NSMutableDictionary * properties = [NSMutableDictionary dictionary];
+        [handle seekToFileOffset:0];
+        if(![self isValidParserClass:containerClass forHandle:handle firstBytes:header name:name
+        propertiesToAdd:properties]) continue;
+
+        if(CompareParserSignaturesLocations(properties,[validParsersInformation objectAtIndex:0],NULL)==NSOrderedAscending)
+        {
+            [props addEntriesFromDictionary:properties];
+            return containerClass;
+        }
+    }
+
     NSDictionary * bestMatch = [validParsersInformation objectAtIndex:0];
     [props addEntriesFromDictionary:bestMatch];
 

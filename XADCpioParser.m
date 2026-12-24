@@ -42,6 +42,15 @@
 	return NO;
 }
 
+// [Xee] The position is compared with that of archives inside.
++(BOOL)recognizeFileWithHandle:(CSHandle *)handle firstBytes:(NSData *)data
+name:(NSString *)name propertiesToAdd:(NSMutableDictionary *)props
+{
+	if(![self recognizeFileWithHandle:handle firstBytes:data name:name]) return NO;
+	[props setObject:[NSNumber numberWithInt:0] forKey:XADSignatureOffset];
+	return YES;
+}
+
 -(void)parseWithSeparateMacForks
 {
 	CSHandle *fh=[self handle];

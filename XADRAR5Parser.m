@@ -900,6 +900,15 @@ inputParts:(NSArray *)parts isCorrupted:(BOOL)iscorrupted
 	return [self signatureLocationInData:data]!=RAR5SignatureNotFound;
 }
 
++(BOOL)recognizeFileWithHandle:(CSHandle *)handle firstBytes:(NSData *)data
+name:(NSString *)name propertiesToAdd:(NSMutableDictionary *)props
+{
+	off_t location=[self signatureLocationInData:data];
+	if(location==RAR5SignatureNotFound) return NO;
+	[props setObject:[NSNumber numberWithLongLong:location] forKey:XADSignatureOffset];
+	return YES;
+}
+
 -(NSString *)formatName
 {
 	return @"Embedded RAR 5";
